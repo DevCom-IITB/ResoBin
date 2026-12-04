@@ -2,6 +2,7 @@ import {
   Download,
   InformationCircle,
   PencilAlt,
+  Eye,
 } from '@styled-icons/heroicons-outline'
 import { Popover } from 'antd'
 import { rgba } from 'polished'
@@ -32,6 +33,13 @@ const CourseResourceItem = ({ content: initialContent }) => {
 
   const [editModalVisible, setEditModalVisible] = useState(false)
   const [content, setContent] = useState(initialContent)
+  const isPdf = content.file?.toLowerCase().split('?')[0].endsWith('.pdf')
+  const handlePreview = () => {
+    const separator = content.file?.includes('?') ? '&' : '?'
+    const url = `${content.file}${separator}inline=1`
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }
+
 
   const handleDownload = () => {
     const a = document.createElement('a')
@@ -95,6 +103,13 @@ const CourseResourceItem = ({ content: initialContent }) => {
           <ResourceTitle>{content.title}</ResourceTitle>
           <ResourceDescription>{printDescription(content)}</ResourceDescription>
           <Row>
+            {isPdf && <ButtonIcon
+              size="default"
+              tooltip="Preview"
+              icon={<Eye size="20" />}
+              onClick={handlePreview}
+              hoverstyle={{ background: 'rgba(0, 0, 0, 0.3)' }}
+            />}
             <ButtonIcon
               size="default"
               icon={<Download size="20" />}
