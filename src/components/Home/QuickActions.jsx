@@ -1,6 +1,9 @@
 import React from 'react'
-import { FaRegFile } from 'react-icons/fa/index.mjs'
-import { FiCalendar, FiBell, FiUpload } from 'react-icons/fi/index.mjs'
+// React Icons exports these entry points without file extensions.
+/* eslint-disable import/extensions */
+import { FaRegFile } from 'react-icons/fa'
+import { FiCalendar, FiBell, FiUpload } from 'react-icons/fi'
+/* eslint-enable import/extensions */
 import { useNavigate } from 'react-router-dom'
 import styled from 'styled-components/macro'
 
