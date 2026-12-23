@@ -39,7 +39,7 @@ const CourseGradingContainer = ({ courseCode, showHeading = true, rankingYear, r
   const code = courseCode || routeCode
   const calendarYear = new Date().getFullYear()
   const [gradingData, setGradingData] = useState([])
-  const [configuredYear, setConfiguredYear] = useState(calendarYear)
+  const [latestTerm, setLatestTerm] = useState(null)
   const [selectedTerm, setSelectedTerm] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
@@ -55,20 +55,25 @@ const CourseGradingContainer = ({ courseCode, showHeading = true, rankingYear, r
       if (!active) return
 
       const rows = Array.isArray(stats.value) ? stats.value : []
-      const terms = rows.map(({ year, semester, gradingData: data }) => ({
+      const recorded = rows.map(({ year, semester, gradingData: data }) => ({
         year: Number(year), semester: Number(semester), divisions: displayableGrades(data),
       })).filter(({ year, semester }) => Number.isInteger(year) && SEMESTERS.includes(semester))
         .sort((a, b) => b.year - a.year || b.semester - a.semester)
-      const currentYear = Number(current.value?.year) || calendarYear
-      const spring = current.value?.season === 'spring'
+      const currentYear = Number(current.value?.year)
+      // ASC labels both terms by the year in which the academic year starts.
+      const lastCompleted = currentYear && ['spring', 'autumn'].includes(current.value?.season)
+        ? { year: currentYear - 1, semester: current.value.season === 'spring' ? 1 : 2 }
+        : recorded.find(({ year, divisions }) => year <= calendarYear && divisions.length)
+          ?? { year: calendarYear - 1, semester: 2 }
+      const terms = recorded.filter(({ year, semester }) =>
+        year < lastCompleted.year || (year === lastCompleted.year && semester <= lastCompleted.semester)
+      )
       const ranked = terms.find(({ year, semester, divisions }) =>
         year === rankingYear && semester === rankingSemester && divisions.length
       )
-      setConfiguredYear(currentYear)
+      setLatestTerm(lastCompleted)
       setGradingData(terms)
-      setSelectedTerm(ranked ?? terms.find(({ divisions }) => divisions.length) ?? {
-        year: spring ? currentYear - 1 : currentYear, semester: spring ? 2 : 1,
-      })
+      setSelectedTerm(ranked ?? terms.find(({ divisions }) => divisions.length) ?? lastCompleted)
       setLoadError(stats.status === 'rejected')
       setLoading(false)
     }
@@ -76,13 +81,13 @@ const CourseGradingContainer = ({ courseCode, showHeading = true, rankingYear, r
     return () => { active = false }
   }, [calendarYear, code, rankingSemester, rankingYear])
 
-  if (loading || !selectedTerm) return <LoaderAnimation />
+  if (loading || !selectedTerm || !latestTerm) return <LoaderAnimation />
 
   const { year: selectedYear, semester: selectedSemester } = selectedTerm
   const recordedYears = gradingData.map(({ year }) => year)
   const firstYear = Math.min(FIRST_GRADING_YEAR, ...recordedYears)
-  const lastYear = Math.max(calendarYear, configuredYear, ...recordedYears)
-  const yearOptions = Array.from({ length: lastYear - firstYear + 1 }, (_, index) => lastYear - index)
+  const yearOptions = Array.from({ length: latestTerm.year - firstYear + 1 }, (_, index) => latestTerm.year - index)
+  const semesterOptions = selectedYear === latestTerm.year ? SEMESTERS.slice(0, latestTerm.semester) : SEMESTERS
   const selected = gradingData.find(({ year, semester }) => year === selectedYear && semester === selectedSemester)
   const latestAvailable = gradingData.find(({ divisions }) => divisions.length)
 
@@ -92,7 +97,9 @@ const CourseGradingContainer = ({ courseCode, showHeading = true, rankingYear, r
       <FiltersContainer>
         <Select
           value={selectedYear}
-          onChange={(year) => setSelectedTerm({ year, semester: selectedSemester })}
+          onChange={(year) => setSelectedTerm({
+            year, semester: year === latestTerm.year ? Math.min(selectedSemester, latestTerm.semester) : selectedSemester,
+          })}
           options={yearOptions.map((year) => ({ value: year, label: year }))}
           aria-label="Grading year"
           getPopupContainer={(trigger) => trigger.parentElement}
@@ -101,7 +108,7 @@ const CourseGradingContainer = ({ courseCode, showHeading = true, rankingYear, r
         <Select
           value={selectedSemester}
           onChange={(semester) => setSelectedTerm({ year: selectedYear, semester })}
-          options={SEMESTERS.map((semester) => ({ value: semester, label: `Semester ${semester}` }))}
+          options={semesterOptions.map((semester) => ({ value: semester, label: `Semester ${semester}` }))}
           aria-label="Grading semester"
           getPopupContainer={(trigger) => trigger.parentElement}
           style={{ minWidth: 150 }}
