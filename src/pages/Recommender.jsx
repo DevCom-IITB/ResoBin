@@ -110,18 +110,6 @@ function conflicts(first, second) {
   ))
 }
 
-function showSlotClash(description) {
-  notification.warning({
-    key: 'recommender-slot-clash',
-    message: 'Slot clash',
-    description,
-    placement: 'topRight',
-    top: 64,
-    duration: 4,
-    className: 'rec-clash-toast',
-  })
-}
-
 function slotNames(entry) {
   return [...(entry.lectureSlots || []), ...(entry.tutorialSlots || [])]
 }
@@ -320,7 +308,19 @@ const Recommender = () => {
   const [slots, setSlots] = useState([])
   const [timetableReady, setTimetableReady] = useState(false)
   const [drafts, setDrafts] = useLocalStorage('resobin.recommender.drafts', {})
-  const [warning, setWarning] = useState('')
+  const [warning, setWarning] = useState(null)
+  const reportSlotClash = useCallback((text) => {
+    setWarning({ text, isClash: true })
+    notification.warning({
+      key: 'recommender-slot-clash',
+      message: 'Slot clash',
+      description: text,
+      placement: 'topRight',
+      top: 64,
+      duration: 4,
+      className: 'rec-clash-toast',
+    })
+  }, [])
   const [saving, setSaving] = useState(false)
   const [removal, setRemoval] = useState(null)
   const [removing, setRemoving] = useState(false)
@@ -407,7 +407,7 @@ const Recommender = () => {
         setSlots(definitions.filter((slot) => dayColumn(slot.day)))
         setTimetableReady(true)
       } catch {
-        if (active && current === request) setWarning('Could not load your saved timetable. Refresh to try again.')
+        if (active && current === request) setWarning({ text: 'Could not load your saved timetable. Refresh to try again.' })
       }
     }
     load()
@@ -464,19 +464,19 @@ const Recommender = () => {
     if (!timetableReady || saving) return
     if (entries.some((entry) => entry.code === course.code)) return
     if (saved.some((entry) => slotNames(entry).some((name) => !slotMap.has(name)))) {
-      setWarning('Some saved slots could not be verified. Refresh before adding a course.')
+      setWarning({ text: 'Some saved slots could not be verified. Refresh before adding a course.' })
       return
     }
     const busy = entries.flatMap((entry) => entry.slots)
     const division = [...course.compatibleDivisions].sort((a, b) => weeklyMinutes(a) - weeklyMinutes(b))
       .find((candidate) => !conflicts(candidate.slots, busy))
     if (!division) {
-      showSlotClash(`${course.code} overlaps with a saved or draft course.`)
+      reportSlotClash(`${course.code} overlaps with a saved or draft course.`)
       return
     }
-    setWarning('')
+    setWarning(null)
     setDraft((items) => [...items, { course, division }])
-  }, [timetableReady, saving, entries, saved, slotMap, setDraft])
+  }, [timetableReady, saving, entries, saved, slotMap, setDraft, reportSlotClash])
 
   const dropCourse = useCallback((event) => {
     event.preventDefault()
@@ -489,7 +489,7 @@ const Recommender = () => {
     if (saving) return
     if (draft.some((item) => item.course.code === course.code)) {
       setDraft((items) => items.filter((item) => item.course.code !== course.code))
-      setWarning('')
+      setWarning(null)
       return
     }
     addPreview(course)
@@ -501,17 +501,17 @@ const Recommender = () => {
     if (!division || saving) return
     const busy = entries.filter((entry) => entry.code !== code).flatMap((entry) => entry.slots)
     if (conflicts(division.slots, busy)) {
-      showSlotClash(`${code} ${division.division} overlaps with a saved or draft course.`)
+      reportSlotClash(`${code} ${division.division} overlaps with a saved or draft course.`)
       return
     }
     setDraft((items) => items.map((item) => item.course.code === code ? { ...item, division } : item))
-    setWarning('')
+    setWarning(null)
   }
 
   const savePlan = useCallback(async () => {
     if (!draft.length || saving) return
     setSaving(true)
-    setWarning('')
+    setWarning(null)
     try {
       const [latest, slotDefinitions] = await Promise.all([
         API.profile.timetable.read(meta.semester), API.timetable.slots(),
@@ -519,7 +519,7 @@ const Recommender = () => {
       const latestSlots = new Map(slotDefinitions.filter((slot) => dayColumn(slot.day)).map((slot) => [slot.slot, slot]))
       const occupied = latest.flatMap(slotNames).map((name) => latestSlots.get(name))
       if (occupied.some((slot) => !slot)) {
-        setWarning('The saved timetable has an unverified slot. Refresh before adding courses.')
+        setWarning({ text: 'The saved timetable has an unverified slot. Refresh before adding courses.' })
         return
       }
       const savedCodes = new Set(latest.map((entry) => entry.course))
@@ -532,11 +532,11 @@ const Recommender = () => {
         const { course } = pending[index]
         const sectionSlots = slotNames(section).map((name) => latestSlots.get(name))
         if (section.course !== course.code || !sectionSlots.length || sectionSlots.some((slot) => !slot)) {
-          setWarning(`Could not verify the current slots for ${course.code}. Remove it from the draft and preview it again.`)
+          setWarning({ text: `Could not verify the current slots for ${course.code}. Remove it from the draft and preview it again.` })
           return true
         }
         if (conflicts(sectionSlots, occupied)) {
-          showSlotClash(`${course.code} overlaps with your latest timetable or another draft course.`)
+          reportSlotClash(`${course.code} overlaps with your latest timetable or another draft course.`)
           return true
         }
         occupied.push(...sectionSlots)
@@ -550,24 +550,24 @@ const Recommender = () => {
         setDraft((items) => items.filter((item) => item.course.code !== course.code))
       }, Promise.resolve())
     } catch {
-      setWarning('Could not save every course. The timetable has been refreshed so you can retry.')
+      setWarning({ text: 'Could not save every course. The timetable has been refreshed so you can retry.' })
     } finally {
       setSaving(false)
       setRevision((value) => value + 1)
     }
-  }, [draft, saving, meta, dispatch, setDraft])
+  }, [draft, saving, meta, dispatch, setDraft, reportSlotClash])
 
   const removeSavedCourse = useCallback(async () => {
     if (!removal || removing || saving) return
     setRemoving(true)
-    setWarning('')
+    setWarning(null)
     try {
       await API.profile.timetable.remove({ id: removal.id })
       setSaved((items) => items.filter((item) => item.id !== removal.id))
       dispatch(getProfileAction())
       setRevision((value) => value + 1)
     } catch {
-      setWarning(`Could not remove ${removal.code} from your timetable. Try again.`)
+      setWarning({ text: `Could not remove ${removal.code} from your timetable. Try again.` })
     } finally {
       setRemoving(false)
       setRemoval(null)
@@ -586,7 +586,9 @@ const Recommender = () => {
     return matches
   }
 
-  const timetableWarning = warning && <p className="rec-warning rec-timetable-warning" role="alert">{warning}</p>
+  const timetableWarning = warning && (
+    <p className="rec-warning rec-timetable-warning" role={warning.isClash ? undefined : 'alert'}>{warning.text}</p>
+  )
 
   return (
     <ThemeProvider theme={themes.dark}>
@@ -716,7 +718,7 @@ const Recommender = () => {
                           onClick={() => {
                             if (entry.draft) {
                               setDraft((items) => items.filter((item) => item.course.code !== entry.code))
-                              setWarning('')
+                              setWarning(null)
                             } else {
                               setRemoval(entry)
                             }
@@ -731,7 +733,7 @@ const Recommender = () => {
               {!previewExpanded && timetableWarning}
               <PreviewGrid entries={entries} colors={courseColors} onDrop={dropCourse} />
               <div className="rec-preview-actions">
-                <button type="button" disabled={saving || !draft.length} onClick={() => { setDraft([]); setWarning('') }}>Cancel</button>
+                <button type="button" disabled={saving || !draft.length} onClick={() => { setDraft([]); setWarning(null) }}>Cancel</button>
                 <button className="rec-add" type="button" disabled={saving || removing || !draft.length || !timetableReady} onClick={savePlan}>
                   <img src={addIcon} alt="" />{saving ? 'Saving…' : 'Add to plan'}
                 </button>
