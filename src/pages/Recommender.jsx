@@ -370,6 +370,7 @@ const Recommender = () => {
   const [filterOpen, setFilterOpen] = useState(false)
   const [previewExpanded, setPreviewExpanded] = useState(false)
   const [creditAssignments, setCreditAssignments] = useLocalStorage('resobin.recommender.creditCategories', {})
+  const [coreSeeded, setCoreSeeded] = useLocalStorage('resobin.recommender.coreSeeded', {})
   const assignmentKey = `${rollNo}:${meta?.semester?.season}-${meta?.semester?.year}`
   const draftKey = interestKey && meta?.semester
     ? `${interestKey}:${meta.semester.season}-${meta.semester.year}` : null
@@ -532,6 +533,41 @@ const Recommender = () => {
     setWarning(null)
     setDraft((items) => [...items, { course, division }])
   }, [timetableReady, saving, entries, saved, slotMap, slotFilter, setDraft, reportSlotClash])
+
+  const core = meta?.core
+  const missingCore = useMemo(() => (core?.courses ?? []).filter((course) =>
+    !entries.some((entry) => entry.code === course.code)), [core, entries])
+
+  // Adds the student's core courses to the draft, in the division order the server gives
+  // (their first-year division first, then least time in class), skipping any that clash.
+  const addCoreCourses = useCallback(() => {
+    if (!timetableReady || saving || !missingCore.length) return
+    const busy = entries.flatMap((entry) => entry.slots)
+    const added = []
+    const clashing = []
+    missingCore.forEach((course) => {
+      const division = course.compatibleDivisions.find((candidate) => !conflicts(candidate.slots, busy))
+      if (!division) {
+        clashing.push(course.code)
+        return
+      }
+      busy.push(...division.slots)
+      added.push({ course, division })
+    })
+    if (added.length) {
+      setDraft((items) => [...items, ...added.filter(({ course }) => !items.some((item) => item.course.code === course.code))])
+    }
+    if (clashing.length) {
+      reportSlotClash(`Core ${clashing.length > 1 ? 'courses' : 'course'} ${clashing.join(', ')} could not be added: every division overlaps with your timetable.`)
+    }
+  }, [timetableReady, saving, missingCore, entries, setDraft, reportSlotClash])
+
+  // Pre-add core courses once per student and semester, so removing one keeps it removed.
+  useEffect(() => {
+    if (!draftKey || !timetableReady || !core || coreSeeded?.[draftKey]) return
+    addCoreCourses()
+    setCoreSeeded((seeded) => ({ ...seeded, [draftKey]: true }))
+  }, [draftKey, timetableReady, core, coreSeeded, addCoreCourses, setCoreSeeded])
 
   const dropCourse = useCallback((event) => {
     event.preventDefault()
@@ -817,6 +853,20 @@ const Recommender = () => {
                   })}
                 </ul>
               </div>
+              {core && (core.courses.length > 0 || core.notOffered.length > 0) && (
+                <div className="rec-core">
+                  <span>Semester {core.semesterNumber} core courses</span>
+                  {missingCore.length > 0 && (
+                    <button type="button" className="rec-control" disabled={saving || !timetableReady} onClick={addCoreCourses}>
+                      + Add core courses ({missingCore.length})
+                    </button>
+                  )}
+                  {core.notOffered.length > 0 && (
+                    <small>Not running this semester: {core.notOffered.map(({ code }) => code).join(', ')}</small>
+                  )}
+                  <p className="rec-core-disclaimer" role="note">Core courses taken from department websites. Add/drop courses if yours differ</p>
+                </div>
+              )}
               {!previewExpanded && timetableWarning}
               <PreviewGrid entries={entries} colors={courseColors} onDrop={dropCourse} />
               <div className="rec-preview-actions">
@@ -842,7 +892,7 @@ const Recommender = () => {
           {removal && <p>Remove {removal.code} ({removal.division}) from your saved timetable?</p>}
         </Modal>
         <Modal title="How it works" visible={helpOpen} onCancel={() => setHelpOpen(false)} footer={null} wrapClassName="rec-dialog" centered>
-          <p>Choose interests to see the top courses in each category, or pick a department to browse its courses by historical grades. Press Add course or drag a course into the timetable to preview a compatible division. Add to plan saves your draft to your ResoBin timetable.</p>
+          <p>Choose interests to see the top courses in each category, or pick a department to browse its courses by historical grades. Press Add course or drag a course into the timetable to preview a compatible division. Your compulsory core courses for this semester, based on your department, degree and year, are added to the draft for you. Add to plan saves your draft to your ResoBin timetable.</p>
           <p>Check prerequisites and courses you have already completed before registering.</p>
         </Modal>
         <Modal title="Filters" visible={filterOpen} onCancel={() => setFilterOpen(false)} footer={null} wrapClassName="rec-dialog" centered>
