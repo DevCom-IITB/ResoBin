@@ -1,3 +1,4 @@
+import { Select } from 'antd'
 import { rgba } from 'polished'
 import React, { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
@@ -16,6 +17,10 @@ import { LoaderAnimation } from 'components/shared'
 import { API } from 'config/api'
 
 const GRADE_ORDER = ['AP', 'AA', 'AB', 'BB', 'BC', 'CC', 'CD', 'DD', 'FF', 'FR', 'II']
+
+function termLabel(year, semester) {
+  return semester === 1 ? `Autumn ${year}` : `Spring ${year + 1}`
+}
 
 function displayableGrades(gradingData) {
   return Object.entries(gradingData || {}).flatMap(([division, grades]) => {
@@ -56,15 +61,33 @@ const CourseGradingContainer = ({ courseCode, showHeading = true } = {}) => {
       const previousAutumn = currentSeason === 'spring'
       const gradingYear = currentYear - 1
       const semester = previousAutumn ? 1 : 2
-      const label = previousAutumn ? `Autumn ${gradingYear}` : `Spring ${currentYear}`
       const rows = Array.isArray(stats.value) ? stats.value : []
       const record = rows.find((row) =>
         Number(row.year) === gradingYear && Number(row.semester) === semester
       )
+      const previous = {
+        value: `${gradingYear}/${semester}`,
+        label: termLabel(gradingYear, semester),
+        divisions: displayableGrades(record?.gradingData),
+      }
+      const older = previous.divisions.length ? [] : rows.map((row) => ({
+        year: Number(row.year),
+        semester: Number(row.semester),
+        data: row.gradingData,
+      })).filter((term) => Number.isInteger(term.year) && [1, 2].includes(term.semester) && (
+        term.year < gradingYear || (term.year === gradingYear && term.semester < semester)
+      )).sort((a, b) => b.year - a.year || b.semester - a.semester)
+        .map((term) => ({
+          value: `${term.year}/${term.semester}`,
+          label: termLabel(term.year, term.semester),
+          divisions: displayableGrades(term.data),
+        }))
+        .filter((term) => term.divisions.length)
+
       setResult({
         code,
-        label,
-        divisions: displayableGrades(record?.gradingData),
+        terms: [previous, ...older],
+        selected: previous,
         error: stats.status === 'rejected' ? 'Could not load grading data.' : null,
       })
     }
@@ -74,12 +97,23 @@ const CourseGradingContainer = ({ courseCode, showHeading = true } = {}) => {
 
   if (!result || result.code !== code) return <LoaderAnimation />
 
-  const { label, divisions, error } = result
+  const { terms, selected, error } = result
+  const { label, divisions } = selected ?? {}
 
   return (
     <>
       {showHeading && <Header><h2>Course Grading</h2></Header>}
-      {label && <TermLabel>{label}</TermLabel>}
+      {terms?.length > 1 ? (
+        <TermPicker>
+          <Select
+            aria-label="Grading semester"
+            value={selected.value}
+            options={terms.map(({ value, label: name }) => ({ value, label: name }))}
+            onChange={(value) => setResult({ ...result, selected: terms.find((term) => term.value === value) })}
+            getPopupContainer={(trigger) => trigger.parentElement}
+          />
+        </TermPicker>
+      ) : label && <TermLabel>{label}</TermLabel>}
       <ChartsWrapper>
         {divisions?.length ? divisions.map(({ division, chartData, total }) => (
           <Container key={division}>
@@ -118,6 +152,22 @@ const Header = styled.div`
 const TermLabel = styled.p`
   margin: 0 0 0.75rem;
   font-weight: 600;
+`
+
+const TermPicker = styled.div`
+  margin-bottom: 0.75rem;
+
+  .ant-select { min-width: 9.5rem; }
+  .ant-select .ant-select-selector, .ant-select-dropdown {
+    border: 1px solid ${({ theme }) => rgba(theme.textColor, 0.22)} !important;
+    border-radius: 0.65rem !important;
+    background: ${({ theme }) => theme.secondary} !important;
+    color: ${({ theme }) => theme.textColor};
+  }
+  .ant-select-arrow, .ant-select-item { color: ${({ theme }) => theme.textColor}; }
+  .ant-select-item-option-active, .ant-select-item-option-selected {
+    background: ${({ theme }) => rgba(theme.primary, 0.2)};
+  }
 `
 
 const ChartsWrapper = styled.div`
