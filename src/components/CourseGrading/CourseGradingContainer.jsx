@@ -70,7 +70,7 @@ const CourseGradingContainer = ({ courseCode, showHeading = true } = {}) => {
         label: termLabel(gradingYear, semester),
         divisions: displayableGrades(record?.gradingData),
       }
-      const older = previous.divisions.length ? [] : rows.map((row) => ({
+      const older = rows.map((row) => ({
         year: Number(row.year),
         semester: Number(row.semester),
         data: row.gradingData,
