@@ -60,6 +60,20 @@ const StyledNavLink = styled(NavLink)`
       background: ${({ theme }) => theme.headerNumber};
       border-left: 3px solid ${({ theme }) => theme.activeMenu};
     }
+
+    &.menu-recommender {
+      padding-inline: 0.42rem 0.28rem;
+
+      > div { flex: 0 0 1.75rem; }
+      h4 {
+        width: auto;
+        min-width: 0;
+        flex: 1;
+        overflow: visible;
+        font-size: 0.8125rem;
+        letter-spacing: 0;
+      }
+    }
   }
 `
 
