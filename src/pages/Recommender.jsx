@@ -538,6 +538,8 @@ const Recommender = () => {
     return matches
   }
 
+  const timetableWarning = warning && <p className="rec-warning rec-timetable-warning" role="alert">{warning}</p>
+
   return (
     <ThemeProvider theme={themes.dark}>
       <PageContainer disable={['aside', 'footer']}>
@@ -678,8 +680,8 @@ const Recommender = () => {
                   })}
                 </ul>
               </div>
+              {!previewExpanded && timetableWarning}
               <PreviewGrid entries={entries} colors={courseColors} onDrop={dropCourse} />
-              {warning && <p className="rec-warning" role="alert">{warning}</p>}
               <div className="rec-preview-actions">
                 <button type="button" disabled={saving || !draft.length} onClick={() => { setDraft([]); setWarning('') }}>Cancel</button>
                 <button className="rec-add" type="button" disabled={saving || removing || !draft.length || !timetableReady} onClick={savePlan}>
@@ -694,6 +696,7 @@ const Recommender = () => {
           centered destroyOnClose footer={null} width="min(68rem, calc(100vw - 1.5rem))"
           wrapClassName="rec-dialog rec-zoom"
           maskStyle={{ backgroundColor: 'rgb(13 10 22 / 70%)' }}>
+          {previewExpanded && timetableWarning}
           <PreviewGrid entries={entries} colors={courseColors} onDrop={dropCourse} />
         </Modal>
         <Modal title="Remove saved course?" visible={Boolean(removal)} wrapClassName="rec-dialog" centered

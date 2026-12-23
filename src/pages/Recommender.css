@@ -218,6 +218,7 @@
 .rec-event-details { display: grid; gap: 0.2rem; max-width: min(16rem, 80vw); }
 .rec-event-details span { color: #d6c9f8; }
 .rec-warning { margin: 0.65rem 0; padding: 0.45rem 0.65rem; border: 1px solid #a96c46; border-radius: 0.35rem; background: #39262b; color: #ffdfb9; font-size: 0.8rem; }
+.rec-timetable-warning { margin: 0 0 0.6rem; }
 .rec-preview-actions { display: flex; gap: 0.6rem; margin-top: 0.75rem; }
 .rec-preview-actions button { display: flex; flex: 1; justify-content: center; align-items: center; gap: 0.45rem; padding: 0.45rem 0.2rem; border: 1px solid #8c8399; border-radius: 0.45rem; color: #fff; background: transparent; font-size: 0.8rem; font-weight: 600; }
 .rec-preview-actions .rec-add { border-color: var(--rec-accent); background: var(--rec-accent); }
