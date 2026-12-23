@@ -128,21 +128,15 @@
 .rec-group-heading button { display: inline-flex; align-items: center; gap: 0.22rem; flex-shrink: 0; padding: 0.25rem; border: 0; background: none; color: var(--rec-muted); }
 .rec-group-heading img { width: 0.65rem; }
 .rec-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(0.65rem, 1.35vw, 1.75rem); }
-.rec-cards-scroll {
-  grid-template-columns: none;
-  grid-auto-flow: column;
-  grid-auto-columns: 46%;
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-  scroll-snap-type: inline proximity;
-  scrollbar-width: thin;
-  scrollbar-color: #6c6186 transparent;
-  padding-bottom: 0.35rem;
-}
-.rec-cards-scroll .rec-card { scroll-snap-align: start; }
-.rec-card { overflow: hidden; min-width: 0; padding: clamp(0.75rem, 1.05vw, 1.25rem); border: 1px solid #3c3359; border-top-width: 2px; border-radius: 0.65rem; background: var(--rec-card); }
+.rec-card { display: flex; flex-direction: column; overflow: hidden; min-width: 0; padding: clamp(0.75rem, 1.05vw, 1.25rem); border: 1px solid #3c3359; border-top-width: 2px; border-radius: 0.65rem; background: var(--rec-card); }
 .rec-card:hover, .rec-card-selected { border-color: var(--rec-accent); }
-.rec-card-main { display: flex; flex-direction: column; align-items: stretch; width: 100%; min-height: 8rem; padding: 0; border: 0; color: inherit; background: none; text-align: left; }
+.rec-card-main { display: flex; flex-direction: column; align-items: stretch; width: 100%; min-height: 8rem; cursor: grab; }
+.rec-card-main:active { cursor: grabbing; }
+.rec-card-actions { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: auto; padding-top: 0.3rem; }
+.rec-card-add { flex: none; padding: 0.22rem 0.7rem; border: 1px solid var(--rec-accent); border-radius: 0.4rem; color: #fff; background: var(--rec-accent); font-size: 0.7rem !important; font-weight: 600 !important; white-space: nowrap; }
+.rec-card-add:not(:disabled):hover { background: #8f81ff; }
+.rec-card-add.rec-card-remove { background: transparent; color: var(--rec-muted); border-color: #89829a; }
+.rec-card-add.rec-card-remove:not(:disabled):hover { background: #3b3054; color: #fff; }
 .rec-card-meta { display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; margin-bottom: 0.55rem; overflow-wrap: anywhere; font-size: 0.72rem; }
 .rec-badge { max-width: 48%; padding: 0.11rem 0.45rem; border-radius: 0.3rem; background: #585280; text-align: center; font-size: 0.66rem; }
 .rec-card-main > strong { font-size: clamp(0.9rem, 1.05vw, 1.25rem); font-weight: 600; }
@@ -150,7 +144,7 @@
 .rec-details { display: grid; gap: 0.3rem; margin-top: 0.5rem; padding: 0.7rem 0 0.35rem; border-top: 1px solid var(--rec-border); font-size: 0.7rem; }
 .rec-details span, .rec-grades { display: flex; align-items: center; gap: 0.35rem; }
 .rec-details img, .rec-grades img { width: 0.8rem; flex: none; }
-.rec-grades { max-width: 100%; margin-top: 0.3rem; padding: 0.13rem 0.38rem; border: 1px solid #89829a; border-radius: 0.25rem; color: #fff; background: transparent; font-size: 0.65rem !important; }
+.rec-grades { min-width: 0; padding: 0.13rem 0.38rem; border: 1px solid #89829a; border-radius: 0.25rem; color: #fff; background: transparent; font-size: 0.65rem !important; }
 .rec-grades span { padding-left: 0.35rem; border-left: 1px solid #89829a; color: var(--rec-muted); }
 
 .rec-preview { min-width: 0; align-self: start; position: sticky; top: 4rem; scroll-margin-top: 4rem; }
@@ -255,8 +249,7 @@
 }
 
 @media (max-width: 480px) {
-  .rec-cards:not(.rec-cards-scroll) { grid-template-columns: minmax(0, 1fr); }
-  .rec-cards-scroll { grid-auto-columns: 88%; }
+  .rec-cards { grid-template-columns: minmax(0, 1fr); }
   .rec-hero { padding: 0.75rem; }
   .rec-help { font-size: 0.75rem !important; }
 }
