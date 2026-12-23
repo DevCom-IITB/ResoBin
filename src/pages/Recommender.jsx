@@ -41,6 +41,14 @@ const toolbarSelect = {
   suffixIcon: <img alt="" src={chevronIcon} />,
   showArrow: true,
 }
+const topicSelect = {
+  ...toolbarSelect,
+  mode: 'tags',
+  maxTagCount: 1,
+  maxTagPlaceholder: (topics) => (
+    <span title={topics.map(({ label }) => label).join(', ')}>+{topics.length}</span>
+  ),
+}
 const creditColors = {
   Core: '#998aff',
   Elective: '#c595ff',
@@ -555,8 +563,8 @@ const Recommender = () => {
                   placeholder="department" allowClear value={department} onClear={() => setDepartment(undefined)}
                   onSelect={(value) => setDepartment(value === department ? undefined : value)}
                   options={optionList(allCourses.map((course) => course.department))} />
-                {interests.length > 0 && <Select {...toolbarSelect} className="rec-select rec-interests"
-                  mode="tags" maxTagCount={1} allowClear aria-label="Interests" placeholder="Interests"
+                {interests.length > 0 && <Select {...topicSelect} className="rec-select rec-topic-select rec-interests"
+                  allowClear aria-label="Interests" placeholder="Interests"
                   options={optionList(meta?.interests || [])} value={interests} onChange={saveInterests} />}
                 <div className="rec-toolbar-priority">
                   <img src={sortIcon} alt="" />
@@ -576,11 +584,11 @@ const Recommender = () => {
                   <h2 id="rec-interest-heading">What are you interested in?</h2>
                   <p>Choose topics from the list or type your own and press Enter.</p>
                   <div className="rec-interest-actions">
-                    <Select {...toolbarSelect} className="rec-select rec-interest-picker" placement="topLeft"
-                      mode="tags" aria-label="Choose your interests" placeholder="Choose or type interests"
+                    <Select {...topicSelect} className="rec-select rec-topic-select rec-interest-picker" placement="topLeft"
+                      aria-label="Choose your interests" placeholder="Choose or type interests"
                       options={optionList(meta.interests || [])} value={pendingSelection}
                       onChange={(values) => setPendingInterests({ student: interestKey, values: normalizeInterests(values) })} />
-                    <button type="button" className="rec-control" disabled={!pendingSelection.length}
+                    <button type="button" className="rec-control rec-show-recommendations" disabled={!pendingSelection.length}
                       onClick={() => saveInterests(pendingSelection)}>Show recommendations</button>
                   </div>
                 </section>
