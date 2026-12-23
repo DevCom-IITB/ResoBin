@@ -16,6 +16,7 @@ const Favourites = lazy(() => import('pages/Favourites'))
 const Logout = lazy(() => import('pages/Logout'))
 const Settings = lazy(() => import('pages/Settings'))
 const Timetable = lazy(() => import('pages/Timetable')) // This points to your TimetableContainer
+const Recommender = lazy(() => import('./pages/Recommender'))
 const TimetableShare = lazy(() => import('pages/TimetableShare'))
 const Privacy = lazy(() => import('pages/Privacy'))
 const Terms = lazy(() => import('pages/Terms'))
@@ -56,6 +57,7 @@ export const DashboardRoutes = () => (
     <Route path="/contribute" element={<Contribute />} />
     <Route path="/favourites" element={<Favourites />} />
     <Route path="/settings" element={<Settings />} />
+    <Route path="/recommender" element={<Recommender />} />
     <Route path="/contact" element={<Contact />} />
 
     {/* --- Start of Changes for Timetable Routes --- */}

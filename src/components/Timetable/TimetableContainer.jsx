@@ -13,7 +13,7 @@ import { Spin, Alert, Modal, Radio, Tooltip, Dropdown } from 'antd'
 import axios from 'axios'
 import moment from 'moment'
 import { darken } from 'polished'
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import styled from 'styled-components/macro'
@@ -30,9 +30,9 @@ import { ButtonIconDanger } from 'components/shared/Buttons'
 // import { Exam } from 'components/Timetable/ExamTimetable'
 import { API } from 'config/api'
 import { slots, rows } from 'data/timetable'
-import { coursePageUrl, hash } from 'helpers'
-import { useQueryString, useColorPicker } from 'hooks'
-import { selectCourseAPILoading, selectSemesters } from 'store/courseSlice'
+import { coursePageUrl } from 'helpers'
+import { useQueryString, useTimetableColors } from 'hooks'
+import { selectCourseAPILoading } from 'store/courseSlice'
 import { updateTimetable } from 'store/userSlice'
 import { makeGradient } from 'styles'
 import 'styles/CustomModal.css'
@@ -47,14 +47,16 @@ import TimetableShareButton from './TimetableShareButton'
 
 const TimetableContainer = () => {
   const dispatch = useDispatch()
-  const semesterList = useSelector(selectSemesters)
   const courseAPILoading = useSelector(selectCourseAPILoading)
 
   const [courseTimetableList, setCourseTimetableList] = useState([])
   const [courseData, setCourseData] = useState([])
   const [coursedata, setCoursedata] = useState({})
   const [loading, setLoading] = useState(courseAPILoading)
-  const [semIdx, setSemIdx] = useState(null)
+  const [currentTerm, setCurrentTerm] = useState(null)
+  const [currentTermError, setCurrentTermError] = useState(false)
+  const [timetableError, setTimetableError] = useState(false)
+  const timetableRequest = useRef(0)
   const [currentDate, setCurrentDate] = useState(moment())
   const [loadingg, setLoadingg] = useState(true)
   // const [reminderItems, ]
@@ -64,6 +66,13 @@ const TimetableContainer = () => {
 
   const navigate = useNavigate()
   const location = useLocation()
+  const requestedTerm = new URLSearchParams(location.search).get('semester')
+  const explicitTerm = useMemo(() => {
+    const match = requestedTerm?.match(/^(autumn|spring)-(\d{4})$/)
+    return match ? { season: match[1], year: Number(match[2]) } : null
+  }, [requestedTerm])
+  const selectedTerm = explicitTerm ?? currentTerm
+  const termError = timetableError || (!explicitTerm && currentTermError)
   const autoOpen = location.state?.autoOpen
 
   const getInitialView = () => {
@@ -86,7 +95,7 @@ const TimetableContainer = () => {
   const handleViewChange = (e) => {
     const newView = e.target.value
     setCurrentView(newView)
-    navigate(`/timetable/${newView.toLowerCase()}`)
+    navigate(`/timetable/${newView.toLowerCase()}${location.search}`)
   }
 
   const handleDropdownItemClick = (itemType) => {
@@ -208,12 +217,14 @@ const TimetableContainer = () => {
         </AddMenuIcon>
         Reminder
       </AddMenuItem>
-      <AddMenuItem onClick={() => handleDropdownItemClick('courses')}>
-        <AddMenuIcon>
-          <BookOpen size="16" />
-        </AddMenuIcon>
-        Courses
-      </AddMenuItem>
+      {selectedTerm && !termError && (
+        <AddMenuItem onClick={() => handleDropdownItemClick('courses')}>
+          <AddMenuIcon>
+            <BookOpen size="16" />
+          </AddMenuIcon>
+          Courses
+        </AddMenuItem>
+      )}
     </AddDropdownMenu>
   )
 
@@ -264,25 +275,42 @@ const TimetableContainer = () => {
   }, [])
 
   useEffect(() => {
-    if (semesterList.length) setSemIdx(semesterList.length - 1)
-  }, [semesterList])
+    if (explicitTerm || currentTerm) return undefined
+    let active = true
+    setCurrentTermError(false)
+    const loadCurrentTerm = async () => {
+      try {
+        const term = await API.semesters.current()
+        if (active) setCurrentTerm(term)
+      } catch {
+        if (active) setCurrentTermError(true)
+      }
+    }
+    loadCurrentTerm()
+    return () => { active = false }
+  }, [currentTerm, explicitTerm])
 
   const fetchUserTimetable = useCallback(async (_semester) => {
+    const request = timetableRequest.current + 1
+    timetableRequest.current = request
     try {
       setLoading(true)
+      setTimetableError(false)
       const response = await API.profile.timetable.read(_semester)
-      setCourseTimetableList(response)
-    } catch (error) {
-      toast({ status: 'error', content: error })
+      if (request === timetableRequest.current) setCourseTimetableList(response)
+    } catch {
+      if (request === timetableRequest.current) setTimetableError(true)
     } finally {
-      setLoading(false)
+      if (request === timetableRequest.current) setLoading(false)
     }
   }, [])
 
   useEffect(() => {
-    if (semIdx !== null) fetchUserTimetable(semesterList[semIdx])
-    else setLoading(true)
-  }, [fetchUserTimetable, semesterList, semIdx])
+    setCourseTimetableList([])
+    if (selectedTerm) fetchUserTimetable(selectedTerm)
+    else setTimetableError(false)
+    return () => { timetableRequest.current += 1 }
+  }, [fetchUserTimetable, selectedTerm])
 
   const handleClickPrev = () => {
     if (currentView === 'Day') {
@@ -382,7 +410,7 @@ const TimetableContainer = () => {
       } catch (error) {
         toast({ status: 'error', content: error })
       } finally {
-        fetchUserTimetable(semesterList[semIdx])
+        fetchUserTimetable(selectedTerm)
       }
     }
   }
@@ -417,7 +445,7 @@ const TimetableContainer = () => {
     fetchCourseData()
   }, [courseTimetableList])
 
-  const colorPicker = useColorPicker()
+  const courseColors = useTimetableColors(courseTimetableList.map(({ course }) => course))
   const getEventsForView = () => {
     const events = []
 
@@ -440,7 +468,7 @@ const TimetableContainer = () => {
             endRow: slot.row.end,
             startTime: rows[slot.row.start]?.title || '08:30',
             endTime: rows[slot.row.end]?.title || '09:30',
-            color: colorPicker(hash(item.id)),
+            color: courseColors.get(item.course),
             slotName,
           })
         }
@@ -842,7 +870,8 @@ const TimetableContainer = () => {
         <TimetableShareButton coursesInTimetable={courseTimetableList} />
       </SubHeader>
 
-      {loading && <LoaderAnimation />}
+      {termError && <Alert type="error" showIcon message="The timetable for this semester is unavailable." />}
+      {(loading || (!selectedTerm && !termError)) && <LoaderAnimation />}
       <Spin
         spinning={loading}
         indicator={<LoadingOutlined style={{ fontSize: 24 }} spin />}
@@ -974,6 +1003,7 @@ const TimetableContainer = () => {
                 loading={loadingg}
                 setLoading={setLoadingg}
                 data={courseData}
+                selectedTerm={selectedTerm}
                 addToTimetable={addToTimetable}
               />
             </div>

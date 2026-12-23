@@ -1,5 +1,5 @@
-import { Select } from 'antd'
-import React, { useState, useEffect, useMemo } from 'react'
+import { rgba } from 'polished'
+import React, { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
 import {
   BarChart,
@@ -10,224 +10,95 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts'
-import styled from 'styled-components/macro'
+import styled, { useTheme } from 'styled-components/macro'
 
 import { LoaderAnimation } from 'components/shared'
 import { API } from 'config/api'
 
-const isCurrentOrFutureSemester = (year, semester) => {
-  const now = new Date()
-  const currentYear = now.getFullYear()
-  const currentMonth = now.getMonth() + 1 // 1-12
+const GRADE_ORDER = ['AP', 'AA', 'AB', 'BB', 'BC', 'CC', 'CD', 'DD', 'FF', 'FR', 'II']
 
-  let currentSemester
-  if (currentMonth >= 1 && currentMonth <= 5) {
-    currentSemester = 1
-  } else if (currentMonth >= 8 && currentMonth <= 12) {
-    currentSemester = 2
-  } else {
-    currentSemester = 2
-  }
+function displayableGrades(gradingData) {
+  return Object.entries(gradingData || {}).flatMap(([division, grades]) => {
+    const chartData = Object.entries(grades || {})
+      .map(([grade, count]) => ({ grade: grade.trim().toUpperCase(), value: Number(count) }))
+      .filter(({ grade, value }) => grade !== 'TOTAL' && Number.isFinite(value) && value >= 0)
+      .sort((a, b) => GRADE_ORDER.indexOf(a.grade) - GRADE_ORDER.indexOf(b.grade))
+    if (!chartData.some(({ value }) => value > 0)) return []
 
-  if (year > currentYear) {
-    return true
-  }
-  if (year === currentYear) {
-    return semester >= currentSemester
-  }
-  return false
+    const total = Number(grades.Total ?? grades.total)
+    return [{ division, chartData, total: total || chartData.reduce((sum, { value }) => sum + value, 0) }]
+  })
 }
 
-const CourseGradingContainer = () => {
-  const { code } = useParams()
-
-  const [gradingData, setGradingData] = useState([])
-  const [yearOptions, setYearOptions] = useState([])
-  const [semesterOptions, setSemesterOptions] = useState([])
-  const [selectedYear, setSelectedYear] = useState(null)
-  const [selectedSemester, setSelectedSemester] = useState(null)
-  const [loading, setLoading] = useState(false)
+const CourseGradingContainer = ({ courseCode, showHeading = true } = {}) => {
+  const { code: routeCode } = useParams()
+  const theme = useTheme()
+  const code = courseCode || routeCode
+  const [result, setResult] = useState(null)
 
   useEffect(() => {
-    if (!code) return
+    if (!code) return undefined
+    let active = true
     const fetchData = async () => {
-      try {
-        setLoading(true)
-        const res = await API.gradingStats.list({ code })
-        const responseData = res
+      const [stats, current] = await Promise.allSettled([
+        API.gradingStats.list({ code }), API.semesters.current(),
+      ])
+      if (!active) return
 
-        if (!Array.isArray(responseData)) {
-          setGradingData([])
-          setYearOptions([])
-          setSemesterOptions([1, 2])
-          return
-        }
-
-        setGradingData(responseData)
-
-        const years = Array.from(
-          new Set(responseData.map((item) => item.year))
-        ).sort((a, b) => b - a)
-        setYearOptions(years)
-        const latestYear = years[0]
-
-        setSemesterOptions([1, 2])
-
-        setSelectedYear(latestYear)
-        const hasSem1 = responseData.some(
-          (item) => item.year === latestYear && item.semester === 1
-        )
-        setSelectedSemester(hasSem1 ? 1 : 1) 
-      } catch (err) {
-        setGradingData([])
-        setYearOptions([])
-        setSemesterOptions([1, 2]) 
-      } finally {
-        setLoading(false)
+      const currentYear = Number(current.value?.year)
+      const currentSeason = current.value?.season
+      if (!Number.isInteger(currentYear) || !['spring', 'autumn'].includes(currentSeason)) {
+        setResult({ code, error: 'Could not determine the previous semester.' })
+        return
       }
+
+      // The previous term's ASC year is one less than the active term's calendar year.
+      const previousAutumn = currentSeason === 'spring'
+      const gradingYear = currentYear - 1
+      const semester = previousAutumn ? 1 : 2
+      const label = previousAutumn ? `Autumn ${gradingYear}` : `Spring ${currentYear}`
+      const rows = Array.isArray(stats.value) ? stats.value : []
+      const record = rows.find((row) =>
+        Number(row.year) === gradingYear && Number(row.semester) === semester
+      )
+      setResult({
+        code,
+        label,
+        divisions: displayableGrades(record?.gradingData),
+        error: stats.status === 'rejected' ? 'Could not load grading data.' : null,
+      })
     }
     fetchData()
+    return () => { active = false }
   }, [code])
 
-  useEffect(() => {
-    setSemesterOptions([1, 2])
-  }, [selectedYear])
+  if (!result || result.code !== code) return <LoaderAnimation />
 
-  const filteredData = useMemo(() => {
-    if (!gradingData.length) return []
-    return gradingData.filter(
-      (item) =>
-        item.year === Number(selectedYear) &&
-        item.semester === Number(selectedSemester)
-    )
-  }, [gradingData, selectedYear, selectedSemester])
-
-  const hasDataForSelection = useMemo(() => {
-    if (!gradingData.length || !selectedYear || !selectedSemester) return false
-    return gradingData.some(
-      (item) =>
-        item.year === Number(selectedYear) &&
-        item.semester === Number(selectedSemester)
-    )
-  }, [gradingData, selectedYear, selectedSemester])
-
-  const isCurrentOrFuture = useMemo(() => {
-    if (!selectedYear || !selectedSemester) return false
-    return isCurrentOrFutureSemester(
-      Number(selectedYear),
-      Number(selectedSemester)
-    )
-  }, [selectedYear, selectedSemester])
-
-  if (loading) return <LoaderAnimation />
-  if (!gradingData.length) return <h2>No grading data found.</h2>
+  const { label, divisions, error } = result
 
   return (
     <>
-      <Header>
-        <h1>Course Grading</h1>
-      </Header>
-
-      <FiltersContainer>
-        <Select
-          value={selectedYear}
-          onChange={(val) => setSelectedYear(Number(val))}
-          options={yearOptions.map((year) => ({ value: year, label: year }))}
-          placeholder="Select Year"
-          style={{ minWidth: 120 }}
-        />
-        <Select
-          value={selectedSemester}
-          onChange={(val) => setSelectedSemester(Number(val))}
-          options={semesterOptions.map((sem) => ({
-            value: sem,
-            label: `Semester ${sem}`,
-          }))}
-          placeholder="Select Semester"
-          style={{ minWidth: 150 }}
-        />
-      </FiltersContainer>
-
+      {showHeading && <Header><h2>Course Grading</h2></Header>}
+      {label && <TermLabel>{label}</TermLabel>}
       <ChartsWrapper>
-        {hasDataForSelection ? (
-          filteredData.flatMap((entry) =>
-            Object.entries(entry.gradingData || {}).map(
-              ([division, grades]) => {
-                const gradeOrder = [
-                  'AP',
-                  'AA',
-                  'AB',
-                  'BB',
-                  'BC',
-                  'CC',
-                  'CD',
-                  'DD',
-                  'FF',
-                  'FR',
-                  'II',
-                ]
-                const chartData = Object.entries(grades)
-                  .filter(([grade]) => grade.toLowerCase() !== 'total') 
-                  .map(([grade, value]) => ({
-                    grade: grade.toUpperCase(),
-                    value: parseInt(value, 10),
-                  }))
-                  .sort(
-                    (a, b) =>
-                      gradeOrder.indexOf(a.grade) - gradeOrder.indexOf(b.grade)
-                  )
-
-                const divisionTotal = parseInt(
-                  grades.Total || grades.total || 0,
-                  10
-                )
-
-                return (
-                  <Container
-                    key={`${entry.year}-${entry.semester}-${division}`}
-                  >
-                    <h3>
-                      {division.charAt(0).toUpperCase() + division.slice(1)} -
-                      Total Students : {divisionTotal}
-                    </h3>
-                    <ResponsiveContainer width="100%" height={300}>
-                      <BarChart
-                        data={chartData}
-                        margin={{ top: 5, right: 30, left: 50, bottom: 5 }}
-                      >
-                        <CartesianGrid strokeDasharray="3 3" />
-                        <XAxis dataKey="grade" />
-                        <YAxis />
-                        <Tooltip formatter={(value) => [value, 'Students']} />
-                        <Bar
-                          dataKey="value"
-                          fill="#8884d8"
-                          isAnimationActive
-                          animationDuration={1500}
-                          animationEasing="ease-in-out"
-                        />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  </Container>
-                )
-              }
-            )
-          )
-        ) : (
+        {divisions?.length ? divisions.map(({ division, chartData, total }) => (
+          <Container key={division}>
+            <h3>{division.charAt(0).toUpperCase() + division.slice(1)} · {total} students</h3>
+            <ResponsiveContainer width="100%" height={244}>
+              <BarChart data={chartData} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
+                <CartesianGrid vertical={false} stroke={rgba(theme.textColor, 0.18)} />
+                <XAxis dataKey="grade" tick={{ fill: theme.textColor, fontSize: 12 }} tickLine={false} />
+                <YAxis width={40} tick={{ fill: theme.textColor, fontSize: 12 }} tickLine={false} axisLine={false} />
+                <Tooltip formatter={(value) => [value, 'Students']} cursor={{ fill: rgba(theme.primary, 0.1) }}
+                  contentStyle={{ background: theme.secondary, borderColor: rgba(theme.textColor, 0.2), borderRadius: '0.65rem', color: theme.textColor }}
+                  itemStyle={{ color: theme.textColor }} />
+                <Bar dataKey="value" fill={theme.primary} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+              </BarChart>
+            </ResponsiveContainer>
+          </Container>
+        )) : (
           <NoDataMessage>
-            <p>
-              {isCurrentOrFuture ? (
-                <>
-                  Statistics for {selectedYear} Semester {selectedSemester} will
-                  be available after the semester ends.
-                </>
-              ) : (
-                <>
-                  The course did not run in {selectedYear} Semester{' '}
-                  {selectedSemester}. Please check on ASC for confirmation.
-                </>
-              )}
-            </p>
+            <p>{error || `No grading data recorded for ${label}.`}</p>
           </NoDataMessage>
         )}
       </ChartsWrapper>
@@ -244,26 +115,25 @@ const Header = styled.div`
   margin: 1rem 0;
 `
 
-const FiltersContainer = styled.div`
-  display: flex;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
+const TermLabel = styled.p`
+  margin: 0 0 0.75rem;
+  font-weight: 600;
 `
 
 const ChartsWrapper = styled.div`
-  max-height: 80vh; 
+  max-height: 65vh;
   overflow-y: auto;
-  padding-right: 1rem;
+  overscroll-behavior: contain;
 `
 
 const Container = styled.div`
-  height: 300px;
-  margin-top: 0rem;
-  margin-bottom: 1rem;
-  padding: 0.5rem 1rem 1.5rem 1rem; 
+  margin-bottom: 0.65rem;
+  padding: 0.8rem 0.75rem 0.35rem;
   color: ${({ theme }) => theme.textColor};
   background: ${({ theme }) => theme.secondary};
-  border-radius: ${({ theme }) => theme.borderRadius};
+  border: 1px solid ${({ theme }) => rgba(theme.textColor, 0.15)};
+  border-radius: 0.8rem;
+  h3 { margin: 0 0 0.35rem; font-size: 0.95rem; }
 `
 
 const NoDataMessage = styled.div`

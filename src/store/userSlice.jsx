@@ -25,6 +25,7 @@ const userSlice = createSlice({
     id: null,
     name: null,
     email: null,
+    rollNo: null,
     ldapId: null,
     profilePicture: null,
     department: null,
@@ -65,6 +66,7 @@ const userSlice = createSlice({
         state.id = payload.id
         state.name = payload.name
         state.email = payload.email
+        state.rollNo = payload.rollNo
         state.ldapId = payload.ldapId
         state.profilePicture = payload.profilePicture
         state.department = payload.department

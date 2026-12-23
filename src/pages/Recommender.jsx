@@ -1,0 +1,834 @@
+import { ArrowsExpand, ExternalLink } from '@styled-icons/heroicons-outline'
+import { Modal, notification, Select, Tooltip } from 'antd'
+import { readableColor } from 'polished'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Helmet } from 'react-helmet-async'
+import { useDispatch, useSelector } from 'react-redux'
+import { Link } from 'react-router-dom'
+import { ThemeProvider } from 'styled-components/macro'
+
+import addIcon from 'assets/images/recommender-add.png'
+import chevronIcon from 'assets/svgs/recommender-chevron.svg'
+import creditsIcon from 'assets/svgs/recommender-credits.svg'
+import filterIcon from 'assets/svgs/recommender-filter.svg'
+import gradeIcon from 'assets/svgs/recommender-grade.svg'
+import nextIcon from 'assets/svgs/recommender-next.svg'
+import personIcon from 'assets/svgs/recommender-person.svg'
+import removeIcon from 'assets/svgs/recommender-remove.svg'
+import slotIcon from 'assets/svgs/recommender-slot.svg'
+import sortIcon from 'assets/svgs/recommender-sort.svg'
+import { CourseGradingContainer } from 'components/CourseGrading'
+import { LoaderAnimation, PageContainer } from 'components/shared'
+import TimetableLayout from 'components/Timetable/TimetableLayout'
+import { API } from 'config/api'
+import { cols } from 'data/timetable'
+import { useLocalStorage, useTimetableColors } from 'hooks'
+import { selectDepartments } from 'store/courseSlice'
+import { getProfileAction, selectUserProfile, updateTimetable } from 'store/userSlice'
+import { makeGradient, themes } from 'styles'
+
+import './Recommender.css'
+
+const days = [...cols, { id: 'col-6', title: 'Saturday' }, { id: 'col-7', title: 'Sunday' }]
+const NO_INTERESTS = []
+const NO_GROUPS = []
+const EMPTY_DRAFT = []
+const normalizeInterests = (values) => [...new Map(values.map((value) => {
+  const topic = value.trim().slice(0, 150)
+  return [topic.toLowerCase(), topic]
+})).values()].filter(Boolean).slice(0, 21)
+const toolbarSelect = {
+  dropdownClassName: 'rec-options rec-filter-options',
+  dropdownMatchSelectWidth: false,
+  size: 'small',
+  suffixIcon: <img alt="" src={chevronIcon} />,
+  showArrow: true,
+}
+const topicSelect = {
+  ...toolbarSelect,
+  mode: 'tags',
+  maxTagCount: 1,
+  maxTagPlaceholder: (topics) => (
+    <span title={topics.map(({ label }) => label).join(', ')}>+{topics.length}</span>
+  ),
+}
+const creditColors = {
+  Core: '#998aff',
+  Elective: '#c595ff',
+  Minor: '#62d0b5',
+  Honours: '#f987b5',
+  HASMED: '#f6b574',
+  STEM: '#79bbf3',
+  Advanced: '#a9cf79',
+}
+
+function catalogCreditCategory(category) {
+  const label = category?.trim()
+  const tag = label?.toLowerCase().replace(/[.]/g, '') ?? ''
+  const aliases = {
+    core: 'Core', 'department core': 'Core',
+    elective: 'Elective', electives: 'Elective',
+    minor: 'Minor', minors: 'Minor',
+    honor: 'Honours', honors: 'Honours', honour: 'Honours', honours: 'Honours',
+    hasmed: 'HASMED', 'interdisciplinary hasmed course': 'HASMED',
+    stem: 'STEM', 'interdisciplinary stem course': 'STEM',
+    advanced: 'Advanced', 'advanced course': 'Advanced',
+  }
+  return (Object.hasOwn(aliases, tag) ? aliases[tag] : label) || 'Uncategorized'
+}
+
+function creditColor(category) {
+  return Object.hasOwn(creditColors, category) ? creditColors[category] : '#a89bb9'
+}
+
+function dayColumn(value) {
+  const day = String(value).trim().toLowerCase()
+  return days.find(({ id, title }) => id === `col-${day}` || title.toLowerCase() === day)?.id
+}
+
+function minuteOfDay(time) {
+  const [hours, minutes] = time.split(':').map(Number)
+  return hours * 60 + minutes
+}
+
+function weeklyMinutes(division) {
+  const latest = {}
+  return [...division.slots]
+    .sort((a, b) => a.startTime.localeCompare(b.startTime))
+    .reduce((minutes, slot) => {
+      const end = minuteOfDay(slot.endTime)
+      const day = dayColumn(slot.day)
+      const start = Math.max(minuteOfDay(slot.startTime), latest[day] || 0)
+      latest[day] = Math.max(end, latest[day] || 0)
+      return minutes + Math.max(0, end - start)
+    }, 0)
+}
+
+function conflicts(first, second) {
+  return first.some((slot) => second.some((busy) =>
+    dayColumn(slot.day) === dayColumn(busy.day) &&
+    minuteOfDay(slot.startTime) < minuteOfDay(busy.endTime) &&
+    minuteOfDay(busy.startTime) < minuteOfDay(slot.endTime)
+  ))
+}
+
+function slotNames(entry) {
+  return [...(entry.lectureSlots || []), ...(entry.tutorialSlots || [])]
+}
+
+const CreditRing = ({ entries, categoryFor }) => {
+  const [selectedCategory, setSelectedCategory] = useState(null)
+  const courses = new Map()
+  entries.forEach((entry) => {
+    if (entry.credits > 0 && !courses.has(entry.code)) courses.set(entry.code, entry)
+  })
+  const totals = new Map()
+  courses.forEach((entry) => {
+    const category = categoryFor(entry)
+    totals.set(category, (totals.get(category) ?? 0) + entry.credits)
+  })
+  const distribution = [...totals].sort(([category], [other]) => category.localeCompare(other))
+  const total = distribution.reduce((sum, [, credits]) => sum + credits, 0)
+  const activeCategory = totals.has(selectedCategory) ? selectedCategory : null
+  const displayCredits = activeCategory ? totals.get(activeCategory) : total
+  const toggleCategory = (category) => setSelectedCategory((selected) => selected === category ? null : category)
+  let start = 0
+  const segments = distribution.map(([category, credits]) => {
+    const size = (credits / total) * 100
+    const gap = distribution.length > 1 ? Math.min(0.85, size / 5) : 0
+    const segment = { category, credits, offset: start, length: size - gap }
+    start += size
+    return segment
+  })
+
+  return (
+    <>
+      <div className="rec-credits">
+        <svg className="rec-credit-ring" viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="32" r="27" className="rec-ring-track" />
+          {segments.map(({ category, credits, offset, length }) => (
+            <circle key={category} cx="32" cy="32" r="27" pathLength="100" transform="rotate(-90 32 32)"
+              className="rec-ring-segment" stroke={creditColor(category)} strokeDasharray={`${length} ${100 - length}`}
+              strokeDashoffset={-offset} opacity={activeCategory && category !== activeCategory ? 0.28 : 1}
+              onClick={() => toggleCategory(category)}>
+              <title>{category} · {credits} credits</title>
+            </circle>
+          ))}
+        </svg>
+        <div className="rec-credits-label" role="status" aria-atomic="true">
+          <strong>{displayCredits}</strong>
+          <small>{activeCategory ?? (total === 1 ? 'Credit' : 'Credits')}</small>
+        </div>
+      </div>
+      <ul className="rec-credit-breakdown" aria-label="Credits by category">
+        {distribution.map(([category, credits]) => (
+          <li key={category}>
+            <button type="button" aria-pressed={category === activeCategory} onClick={() => toggleCategory(category)}>
+              <i aria-hidden="true" style={{ background: creditColor(category) }} />
+              <span>{category}</span>
+              <strong>{credits} cr</strong>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+function blocksInColumn(events) {
+  const blocks = []
+  let group = []
+  let laneEnds = []
+  let groupEnd = -1
+  const flush = () => blocks.push(...group.map((event) => ({ ...event, lanes: laneEnds.length })))
+
+  events.sort((a, b) => a.from - b.from || a.to - b.to).forEach((event) => {
+    if (event.from >= groupEnd) {
+      flush()
+      group = []
+      laneEnds = []
+      groupEnd = -1
+    }
+    const available = laneEnds.findIndex((end) => end <= event.from)
+    const lane = available < 0 ? laneEnds.length : available
+    laneEnds[lane] = event.to
+    groupEnd = Math.max(groupEnd, event.to)
+    group.push({ ...event, lane })
+  })
+  flush()
+  return blocks
+}
+
+const PreviewGrid = ({ entries, colors, onDrop }) => {
+  const all = entries.flatMap((entry) => entry.slots)
+  const start = Math.floor(Math.min(480, ...all.map((s) => minuteOfDay(s.startTime))) / 60) * 60
+  const end = Math.ceil(Math.max(1320, ...all.map((s) => minuteOfDay(s.endTime))) / 60) * 60
+  const rows = Array.from({ length: (end - start) / 5 + 1 }, (_, index) => {
+    const time = start + index * 5
+    const hour = time / 60
+    return {
+      id: `time-${index}`,
+      title: time % 60 === 0 && time < end ? `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}` : '',
+    }
+  })
+  const events = entries.flatMap((entry) => entry.slots.map((slot) => ({
+    entry, slot, column: dayColumn(slot.day),
+    from: Math.floor((minuteOfDay(slot.startTime) - start) / 5),
+    to: Math.ceil((minuteOfDay(slot.endTime) - start) / 5),
+  })))
+  const blocks = days.flatMap(({ id }) => blocksInColumn(events.filter((event) => event.column === id)))
+  return (
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard access to the scrollable grid.
+    <div className="rec-calendar" role="region" aria-label="Weekly schedule" tabIndex={0}
+      onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
+      <TimetableLayout compact columns={days.map((day) => ({ ...day, title: day.title.slice(0, 3) }))} timeRows={rows}>
+        {blocks.map(({ entry, slot, column, from, to, lane, lanes }) => {
+          const startTime = slot.startTime.slice(0, 5)
+          const endTime = slot.endTime.slice(0, 5)
+          const day = days.find(({ id }) => id === column).title
+          const isTutorial = entry.tutorialSlots?.includes(slot.slot)
+          const session = isTutorial ? 'Tutorial' : 'Class'
+          const venue = isTutorial ? '' : entry.venue
+          const color = colors.get(entry.code)
+
+          return (
+            <Tooltip key={`${entry.id}-${slot.slot}`} trigger={['hover', 'focus']} placement="top" mouseEnterDelay={0.35}
+              overlayClassName="rec-event-tooltip" destroyTooltipOnHide
+              title={(
+                <div className="rec-event-details">
+                  <strong>{entry.code}{entry.division ? ` · ${entry.division}` : ''}</strong>
+                  <span>{day}, {startTime}–{endTime} · {session}{venue && ` · ${venue}`}</span>
+                  {entry.professor && <span>{entry.professor}</span>}
+                </div>
+              )}>
+              <Link to={`/courses/${encodeURIComponent(entry.code)}`}
+                className={`rec-calendar-block${entry.draft ? ' rec-calendar-draft' : ''}`}
+                aria-label={`${entry.draft ? 'Draft ' : ''}${entry.code}, ${day}, ${startTime} to ${endTime}. Open course details`}
+                style={{ gridColumn: column, gridRow: `time-${from} / time-${to}`,
+                  width: `${100 / lanes}%`, marginLeft: `${100 * lane / lanes}%`,
+                  background: makeGradient(color), color: readableColor(color) }}>
+                <strong>{entry.code}</strong>
+                <span>{startTime}{venue && ` · ${venue}`}</span>
+              </Link>
+            </Tooltip>
+          )
+        })}
+      </TimetableLayout>
+    </div>
+  )
+}
+
+const CourseCard = ({ course, selected, onPreview, onGrades }) => {
+  const division = [...course.compatibleDivisions].sort((a, b) => weeklyMinutes(a) - weeklyMinutes(b))[0]
+  return (
+    <article className={`rec-card${selected ? ' rec-card-selected' : ''}`}>
+      <button
+        type="button" className="rec-card-main" draggable
+        aria-label={`Preview ${course.code} ${course.title}`}
+        aria-pressed={selected}
+        onDragStart={(event) => event.dataTransfer.setData('text/plain', course.code)}
+        onClick={() => onPreview(course)}
+      >
+        <span className="rec-card-meta">
+          {course.department}
+          {course.category && <span className="rec-badge">{course.category}</span>}
+        </span>
+        <strong>{course.code}</strong>
+        <span className="rec-title">{course.title}</span>
+        <span className="rec-details">
+          {course.credits != null && <span><img alt="" src={creditsIcon} />{course.credits} Credits</span>}
+          {division.professor && <span><img alt="" src={personIcon} />{division.professor}</span>}
+          <span><img alt="" src={slotIcon} />{[...new Set(division.slots.map((slot) => slot.slot))].join(', ')}</span>
+        </span>
+      </button>
+      <button type="button" className="rec-grades" onClick={() => onGrades(course.code)}>
+        <img alt="" src={gradeIcon} /> Grade stats
+        {course.grading && (
+          <span>Ranking avg. {course.grading.avgGrade.toFixed(2)} · {course.grading.year}, Sem {course.grading.semester}</span>
+        )}
+      </button>
+    </article>
+  )
+}
+
+const ascSort = (a, b) =>
+  Math.min(...a.compatibleDivisions.map(weeklyMinutes)) - Math.min(...b.compatibleDivisions.map(weeklyMinutes))
+
+const Recommender = () => {
+  const { rollNo } = useSelector(selectUserProfile)
+  const departments = useSelector(selectDepartments)
+  const dispatch = useDispatch()
+  const [meta, setMeta] = useState()
+  const [interestsByStudent, setInterestsByStudent] = useLocalStorage('resobin.recommender.interests', {})
+  const [discoveryByStudent, setDiscoveryByStudent] = useLocalStorage('resobin.recommender.discovery', {})
+  const interestKey = rollNo?.trim().toLowerCase()
+  const interests = interestsByStudent?.[interestKey] ?? NO_INTERESTS
+  const discovery = discoveryByStudent?.[interestKey]
+  const departmentMode = discovery?.mode === 'department'
+  const selectedDepartment = departmentMode ? discovery.department : undefined
+  const searchInterests = departmentMode ? NO_INTERESTS : interests
+  const searchKey = JSON.stringify([rollNo, selectedDepartment, searchInterests])
+  const [pendingInterests, setPendingInterests] = useState({ student: null, values: [] })
+  const pendingSelection = pendingInterests.student === interestKey ? pendingInterests.values : NO_INTERESTS
+  const [recommendations, setRecommendations] = useState(null)
+  const groups = recommendations?.searchKey === searchKey ? recommendations.groups : NO_GROUPS
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [saved, setSaved] = useState([])
+  const [slots, setSlots] = useState([])
+  const [timetableReady, setTimetableReady] = useState(false)
+  const [drafts, setDrafts] = useLocalStorage('resobin.recommender.drafts', {})
+  const [warning, setWarning] = useState(null)
+  const reportSlotClash = useCallback((text) => {
+    setWarning({ text, isClash: true })
+    notification.warning({
+      key: 'recommender-slot-clash',
+      message: 'Slot clash',
+      description: text,
+      placement: 'topRight',
+      top: 64,
+      duration: 4,
+      className: 'rec-clash-toast',
+    })
+  }, [])
+  const [saving, setSaving] = useState(false)
+  const [removal, setRemoval] = useState(null)
+  const [removing, setRemoving] = useState(false)
+  const [revision, setRevision] = useState(0)
+  const [expanded, setExpanded] = useState({})
+  const [department, setDepartment] = useState()
+  const [tag, setTag] = useState()
+  const [sort, setSort] = useState('best')
+  const [maxCredits, setMaxCredits] = useState('')
+  const [halfOnly, setHalfOnly] = useState(false)
+  const [gradeCode, setGradeCode] = useState(null)
+  const [helpOpen, setHelpOpen] = useState(false)
+  const [filterOpen, setFilterOpen] = useState(false)
+  const [previewExpanded, setPreviewExpanded] = useState(false)
+  const [creditAssignments, setCreditAssignments] = useLocalStorage('resobin.recommender.creditCategories', {})
+  const assignmentKey = `${rollNo}:${meta?.semester?.season}-${meta?.semester?.year}`
+  const draftKey = interestKey && meta?.semester
+    ? `${interestKey}:${meta.semester.season}-${meta.semester.year}` : null
+  const draft = drafts?.[draftKey] ?? EMPTY_DRAFT
+  const assignments = creditAssignments?.[assignmentKey] ?? {}
+  const categoryFor = (entry) => assignments[entry.code] || catalogCreditCategory(entry.category)
+
+  const setDraft = useCallback((update) => {
+    if (!draftKey) return
+    setDrafts((plans) => {
+      const previous = plans?.[draftKey] ?? EMPTY_DRAFT
+      const next = typeof update === 'function' ? update(previous) : update
+      if (next === previous) return plans
+      const updated = { ...plans }
+      if (next.length) updated[draftKey] = next
+      else delete updated[draftKey]
+      return updated
+    })
+  }, [draftKey, setDrafts])
+
+  const saveInterests = (values) => {
+    if (!interestKey) return
+    setError('')
+    setPendingInterests({ student: interestKey, values: [] })
+    setInterestsByStudent({ ...interestsByStudent, [interestKey]: normalizeInterests(values) })
+  }
+
+  const updateDiscovery = (selection) => {
+    setDepartment(undefined)
+    setExpanded({})
+    setError('')
+    setDiscoveryByStudent((previous) => ({
+      ...previous,
+      [interestKey]: { ...previous?.[interestKey], ...selection },
+    }))
+  }
+
+  const setCreditCategory = (code, category) => {
+    const updated = { ...assignments }
+    if (category) updated[code] = category
+    else delete updated[code]
+    setCreditAssignments({ ...creditAssignments, [assignmentKey]: updated })
+  }
+
+  useEffect(() => {
+    let active = true
+    const load = async () => {
+      try {
+        const settings = await API.recommender.read()
+        if (active) setMeta(settings)
+      } catch {
+        if (active) {
+          setError('Could not load recommender settings. Refresh to try again.')
+          setLoading(false)
+        }
+      }
+    }
+    load()
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
+    if (!meta?.semester || !rollNo) return undefined
+    let active = true
+    let request = 0
+    setTimetableReady(false)
+    const load = async () => {
+      const current = request + 1
+      request = current
+      try {
+        const [entries, definitions] = await Promise.all([
+          API.profile.timetable.read(meta.semester), API.timetable.slots(),
+        ])
+        if (!active || current !== request) return
+        setSaved(entries)
+        const savedCodes = new Set(entries.map(({ course }) => course))
+        setDraft((items) => items.some(({ course }) => savedCodes.has(course.code))
+          ? items.filter(({ course }) => !savedCodes.has(course.code)) : items)
+        setSlots(definitions.filter((slot) => dayColumn(slot.day)))
+        setTimetableReady(true)
+      } catch {
+        if (active && current === request) setWarning({ text: 'Could not load your saved timetable. Refresh to try again.' })
+      }
+    }
+    load()
+    window.addEventListener('focus', load)
+    return () => {
+      active = false
+      window.removeEventListener('focus', load)
+    }
+  }, [meta, revision, rollNo, setDraft])
+
+  useEffect(() => {
+    if (!meta || !rollNo || (!selectedDepartment && !searchInterests.length)) {
+      setRecommendations(null)
+      if (meta) setLoading(false)
+      return undefined
+    }
+    let active = true
+    setLoading(true)
+    setError('')
+    const load = async () => {
+      try {
+        const result = await API.recommender.list({ rollNo, interests: searchInterests, department: selectedDepartment })
+        if (active) {
+          setRecommendations({
+            searchKey,
+            groups: selectedDepartment
+              ? [{ interest: result.department.name, courses: result.courses }]
+              : result.groups || [],
+          })
+        }
+      } catch {
+        if (active) {
+          setRecommendations(null)
+          setError('Could not load recommendations. Try again.')
+        }
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    load()
+    return () => { active = false }
+  }, [meta, rollNo, searchInterests, selectedDepartment, searchKey, revision])
+
+  const slotMap = useMemo(() => new Map(slots.map((slot) => [slot.slot, slot])), [slots])
+  const savedEntries = useMemo(() => saved.map((entry) => ({
+    ...entry, code: entry.course, venue: entry.lectureVenue,
+    slots: [...new Set(slotNames(entry))].map((name) => slotMap.get(name)).filter(Boolean),
+  })), [saved, slotMap])
+  const allCourses = useMemo(() => groups.flatMap((group) => group.courses), [groups])
+  const draftEntries = useMemo(() => draft.map(({ course, division }) => ({
+    ...course, id: division.timetableId, slots: division.slots, venue: division.venue,
+    professor: division.professor, division: division.division, draft: true,
+  })), [draft])
+  const entries = useMemo(() => [...savedEntries, ...draftEntries], [savedEntries, draftEntries])
+  const courseColors = useTimetableColors(savedEntries.map(({ code }) => code), draftEntries.map(({ code }) => code))
+  const orderedGroups = departmentMode ? groups : interests.map((interest) =>
+    groups.find((group) => group.interest === interest) || { interest, courses: [] }
+  )
+  const optionList = (values) => [...new Set(values.filter(Boolean))].sort()
+    .map((value) => ({ value, label: value }))
+
+  const addPreview = useCallback((course) => {
+    if (!timetableReady || saving) return
+    if (entries.some((entry) => entry.code === course.code)) return
+    if (saved.some((entry) => slotNames(entry).some((name) => !slotMap.has(name)))) {
+      setWarning({ text: 'Some saved slots could not be verified. Refresh before adding a course.' })
+      return
+    }
+    const busy = entries.flatMap((entry) => entry.slots)
+    const division = [...course.compatibleDivisions].sort((a, b) => weeklyMinutes(a) - weeklyMinutes(b))
+      .find((candidate) => !conflicts(candidate.slots, busy))
+    if (!division) {
+      reportSlotClash(`${course.code} overlaps with a saved or draft course.`)
+      return
+    }
+    setWarning(null)
+    setDraft((items) => [...items, { course, division }])
+  }, [timetableReady, saving, entries, saved, slotMap, setDraft, reportSlotClash])
+
+  const dropCourse = useCallback((event) => {
+    event.preventDefault()
+    const code = event.dataTransfer.getData('text/plain')
+    const course = allCourses.find((item) => item.code === code)
+    if (course) addPreview(course)
+  }, [allCourses, addPreview])
+
+  const togglePreview = useCallback((course) => {
+    if (saving) return
+    if (draft.some((item) => item.course.code === course.code)) {
+      setDraft((items) => items.filter((item) => item.course.code !== course.code))
+      setWarning(null)
+      return
+    }
+    addPreview(course)
+  }, [addPreview, draft, saving, setDraft])
+
+  const chooseDivision = (code, timetableId) => {
+    const selection = draft.find((item) => item.course.code === code)
+    const division = selection?.course.compatibleDivisions.find((item) => item.timetableId === timetableId)
+    if (!division || saving) return
+    const busy = entries.filter((entry) => entry.code !== code).flatMap((entry) => entry.slots)
+    if (conflicts(division.slots, busy)) {
+      reportSlotClash(`${code} ${division.division} overlaps with a saved or draft course.`)
+      return
+    }
+    setDraft((items) => items.map((item) => item.course.code === code ? { ...item, division } : item))
+    setWarning(null)
+  }
+
+  const savePlan = useCallback(async () => {
+    if (!draft.length || saving) return
+    setSaving(true)
+    setWarning(null)
+    try {
+      const [latest, slotDefinitions] = await Promise.all([
+        API.profile.timetable.read(meta.semester), API.timetable.slots(),
+      ])
+      const latestSlots = new Map(slotDefinitions.filter((slot) => dayColumn(slot.day)).map((slot) => [slot.slot, slot]))
+      const occupied = latest.flatMap(slotNames).map((name) => latestSlots.get(name))
+      if (occupied.some((slot) => !slot)) {
+        setWarning({ text: 'The saved timetable has an unverified slot. Refresh before adding courses.' })
+        return
+      }
+      const savedCodes = new Set(latest.map((entry) => entry.course))
+      const pending = draft.filter(({ course }) => !savedCodes.has(course.code))
+      if (pending.length !== draft.length) {
+        setDraft((items) => items.filter(({ course }) => !savedCodes.has(course.code)))
+      }
+      const sections = await Promise.all(pending.map(({ division }) => API.timetable.read({ id: division.timetableId })))
+      const blocked = sections.some((section, index) => {
+        const { course } = pending[index]
+        const sectionSlots = slotNames(section).map((name) => latestSlots.get(name))
+        if (section.course !== course.code || !sectionSlots.length || sectionSlots.some((slot) => !slot)) {
+          setWarning({ text: `Could not verify the current slots for ${course.code}. Remove it from the draft and preview it again.` })
+          return true
+        }
+        if (conflicts(sectionSlots, occupied)) {
+          reportSlotClash(`${course.code} overlaps with your latest timetable or another draft course.`)
+          return true
+        }
+        occupied.push(...sectionSlots)
+        return false
+      })
+      if (blocked) return
+      await pending.reduce(async (previous, { course, division }) => {
+        await previous
+        await API.profile.timetable.add({ id: division.timetableId })
+        dispatch(updateTimetable(division.timetableId))
+        setDraft((items) => items.filter((item) => item.course.code !== course.code))
+      }, Promise.resolve())
+    } catch {
+      setWarning({ text: 'Could not save every course. The timetable has been refreshed so you can retry.' })
+    } finally {
+      setSaving(false)
+      setRevision((value) => value + 1)
+    }
+  }, [draft, saving, meta, dispatch, setDraft, reportSlotClash])
+
+  const removeSavedCourse = useCallback(async () => {
+    if (!removal || removing || saving) return
+    setRemoving(true)
+    setWarning(null)
+    try {
+      await API.profile.timetable.remove({ id: removal.id })
+      setSaved((items) => items.filter((item) => item.id !== removal.id))
+      dispatch(getProfileAction())
+      setRevision((value) => value + 1)
+    } catch {
+      setWarning({ text: `Could not remove ${removal.code} from your timetable. Try again.` })
+    } finally {
+      setRemoving(false)
+      setRemoval(null)
+    }
+  }, [dispatch, removal, removing, saving])
+
+  function visibleCourses(group) {
+    const matches = group.courses.filter((course) =>
+      (!department || department === course.department) &&
+      (!tag || tag === course.category) &&
+      (!maxCredits || (course.credits != null && course.credits <= Number(maxCredits))) &&
+      (!halfOnly || course.isHalfSemester)
+    )
+    if (sort === 'short') matches.sort(ascSort)
+    if (sort === 'grade') matches.sort((a, b) => (b.grading?.avgGrade ?? -1) - (a.grading?.avgGrade ?? -1))
+    return matches
+  }
+
+  const timetableWarning = warning && (
+    <p className="rec-warning rec-timetable-warning" role={warning.isClash ? undefined : 'alert'}>{warning.text}</p>
+  )
+
+  return (
+    <ThemeProvider theme={themes.dark}>
+      <PageContainer disable={['aside', 'footer']}>
+        <Helmet><title>Course Recommender - ResoBin</title></Helmet>
+        <main className="recommender">
+          <header className="rec-hero">
+            <div className="rec-hero-copy">
+              <div><h1>Plan your next sem</h1><p>Let’s build your best semester yet</p></div>
+              <button className="rec-help" type="button" onClick={() => setHelpOpen(true)}>How it works</button>
+            </div>
+          </header>
+          <div className="rec-content">
+            <section aria-label="Recommended courses">
+              <div className="rec-toolbar">
+                <button type="button" className="rec-control" onClick={() => setFilterOpen(true)}>
+                  <img src={filterIcon} alt="" /> Filter{(maxCredits || halfOnly) && ' •'}
+                </button>
+                <Select {...toolbarSelect} className="rec-select" aria-label="Course tag"
+                  placeholder="course tag" allowClear value={tag} onClear={() => setTag(undefined)}
+                  onSelect={(value) => setTag(value === tag ? undefined : value)}
+                  options={optionList(allCourses.map((course) => course.category))} />
+                {!departmentMode && <Select {...toolbarSelect} className="rec-select" aria-label="Department"
+                  placeholder="department" allowClear value={department} onClear={() => setDepartment(undefined)}
+                  onSelect={(value) => setDepartment(value === department ? undefined : value)}
+                  options={optionList(allCourses.map((course) => course.department))} />}
+                {!departmentMode && interests.length > 0 && <Select {...topicSelect} className="rec-select rec-topic-select rec-interests"
+                  allowClear aria-label="Interests" placeholder="Interests"
+                  options={optionList(meta?.interests || [])} value={interests} onChange={saveInterests} />}
+                <div className="rec-toolbar-priority">
+                  <img src={sortIcon} alt="" />
+                  <Select {...toolbarSelect} className="rec-select" aria-label="Sort courses"
+                    value={sort} onChange={setSort} options={[
+                      { value: 'best', label: 'Sort by: Best Match' },
+                      { value: 'grade', label: 'Highest average grade' },
+                      { value: 'short', label: 'Least time in class' },
+                    ]} />
+                  <a className="rec-control rec-draft-link" href="#recommender-preview">draft timetable</a>
+                </div>
+              </div>
+              {meta && rollNo && (
+                <section className="rec-interest-prompt" aria-labelledby="rec-interest-heading">
+                  <div className="rec-discovery-header">
+                    <h2 id="rec-interest-heading">Find courses by interest or department</h2>
+                    <div className="rec-discovery-modes" role="group" aria-label="Recommendation mode">
+                      <button type="button" className="rec-control" aria-pressed={!departmentMode}
+                        onClick={() => updateDiscovery({ mode: 'interest' })}>By interest</button>
+                      <button type="button" className="rec-control" aria-pressed={departmentMode}
+                        onClick={() => updateDiscovery({ mode: 'department' })}>By department</button>
+                    </div>
+                  </div>
+                  {departmentMode ? (
+                    <Select {...toolbarSelect} className="rec-select rec-interest-picker rec-department-picker"
+                      aria-label="Choose a department" placeholder="Choose a department" showSearch
+                      optionFilterProp="label" value={selectedDepartment}
+                      notFoundContent="No departments available"
+                      options={departments.map(({ slug, name }) => ({ value: slug, label: name }))}
+                      onChange={(value) => updateDiscovery({ department: value })} />
+                  ) : !interests.length && (
+                    <>
+                      <p>Choose topics from the list or type your own and press Enter.</p>
+                      <div className="rec-interest-actions">
+                        <Select {...topicSelect} className="rec-select rec-topic-select rec-interest-picker" placement="topLeft"
+                          aria-label="Choose your interests" placeholder="Choose or type interests"
+                          options={optionList(meta.interests || [])} value={pendingSelection}
+                          onChange={(values) => setPendingInterests({ student: interestKey, values: normalizeInterests(values) })} />
+                        <button type="button" className="rec-control rec-show-recommendations" disabled={!pendingSelection.length}
+                          onClick={() => saveInterests(pendingSelection)}>Show recommendations</button>
+                      </div>
+                    </>
+                  )}
+                </section>
+              )}
+              {loading && <LoaderAnimation />}
+              {error && <p className="rec-warning" role="alert">{error}</p>}
+              {!loading && !error && orderedGroups.map((group) => {
+                const matches = visibleCourses(group)
+                const open = Boolean(expanded[group.interest])
+                return (
+                  <section className="rec-group" key={group.interest}>
+                    <div className="rec-group-heading">
+                      <h2>{departmentMode ? `Courses offered by ${group.interest}` : `Aligned with your interests in ‘${group.interest}’:`}</h2>
+                      {matches.length > 1 && (
+                        <button type="button" aria-expanded={open} onClick={() => setExpanded({ ...expanded, [group.interest]: !open })}>
+                          {open ? 'Show less' : 'See all'} <img src={nextIcon} alt="" />
+                        </button>
+                      )}
+                    </div>
+                    {matches.length === 0 && <p>{group.courses.length ? 'No courses match these filters.' : 'No timetable-compatible courses with grading history since 2021.'}</p>}
+                    <div className={open ? 'rec-cards' : 'rec-cards rec-cards-scroll'}>
+                      {matches.map((course) => (
+                        <CourseCard key={course.code} course={course} selected={entries.some((entry) => entry.code === course.code)}
+                          onPreview={togglePreview} onGrades={setGradeCode} />
+                      ))}
+                    </div>
+                  </section>
+                )
+              })}
+            </section>
+            <aside className="rec-preview" id="recommender-preview" aria-label="Timetable preview">
+              <div className="rec-preview-header">
+                {meta?.semester && (
+                  <Link className="rec-open-timetable" to="/timetable/week" aria-label="Open current semester in Timetable" title="Open in Timetable">
+                    <ExternalLink size="16" aria-hidden="true" />
+                  </Link>
+                )}
+                <button type="button" className="rec-control rec-expand" aria-haspopup="dialog" onClick={() => setPreviewExpanded(true)}>
+                  <ArrowsExpand size="13" aria-hidden="true" /> Expand timetable
+                </button>
+              </div>
+              <div className="rec-preview-summary">
+                <CreditRing entries={entries} categoryFor={categoryFor} />
+                <ul className="rec-planned" aria-label="Planned courses">
+                  {entries.map((entry) => {
+                    const options = entry.draft ? entry.compatibleDivisions : []
+                    const catalogCategory = catalogCreditCategory(entry.category)
+                    return (
+                      <li key={entry.id}>
+                        <span className="rec-planned-course">
+                          <i aria-hidden="true" style={{ background: courseColors.get(entry.code) }} />
+                          <strong>{entry.code}</strong>
+                          <small className="rec-planned-credits">{entry.credits == null ? 'Credits unavailable' : `${entry.credits} cr`}</small>
+                          {entry.division && entry.division !== 'Core' && <small>{entry.division}</small>}
+                          {entry.draft && <small className="rec-draft-tag">Draft</small>}
+                        </span>
+                        <select className="rec-credit-category" aria-label={`Planning category for ${entry.code}${entry.division ? ` ${entry.division}` : ''}`}
+                          title="Credit category for this plan" value={assignments[entry.code] || ''}
+                          style={{ '--rec-category-color': creditColor(categoryFor(entry)) }}
+                          onChange={(event) => setCreditCategory(entry.code, event.target.value)}>
+                          <option value="">{catalogCategory}</option>
+                          {Object.keys(creditColors).filter((category) => category !== catalogCategory || assignments[entry.code] === category)
+                            .map((category) => <option key={category}>{category}</option>)}
+                        </select>
+                        {options.length > 1 && (
+                          <select className="rec-plan-division"
+                            aria-label={`Division for ${entry.code}`} value={entry.id} disabled={saving}
+                            onChange={(event) => chooseDivision(entry.code, Number(event.target.value))}>
+                            {options.map((option) => (
+                              <option key={option.timetableId} value={option.timetableId}>{option.division}</option>
+                            ))}
+                          </select>
+                        )}
+                        <button type="button" disabled={saving || removing}
+                          aria-label={entry.draft ? `Remove ${entry.code} from draft` : `Remove ${entry.code} (${entry.division}) from timetable`}
+                          title={entry.draft ? 'Remove from draft' : `Remove ${entry.division} from saved timetable`}
+                          onClick={() => {
+                            if (entry.draft) {
+                              setDraft((items) => items.filter((item) => item.course.code !== entry.code))
+                              setWarning(null)
+                            } else {
+                              setRemoval(entry)
+                            }
+                          }}>
+                          <img src={removeIcon} alt="" />
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+              {!previewExpanded && timetableWarning}
+              <PreviewGrid entries={entries} colors={courseColors} onDrop={dropCourse} />
+              <div className="rec-preview-actions">
+                <button type="button" disabled={saving || !draft.length} onClick={() => { setDraft([]); setWarning(null) }}>Cancel</button>
+                <button className="rec-add" type="button" disabled={saving || removing || !draft.length || !timetableReady} onClick={savePlan}>
+                  <img src={addIcon} alt="" />{saving ? 'Saving…' : 'Add to plan'}
+                </button>
+              </div>
+            </aside>
+          </div>
+          <p className="rec-footer">Preview a course to see how it would fit into your timetable.</p>
+        </main>
+        <Modal title="Timetable preview" visible={previewExpanded} onCancel={() => setPreviewExpanded(false)}
+          centered destroyOnClose footer={null} width="min(68rem, calc(100vw - 1.5rem))"
+          wrapClassName="rec-dialog rec-zoom"
+          maskStyle={{ backgroundColor: 'rgb(13 10 22 / 70%)' }}>
+          {previewExpanded && timetableWarning}
+          <PreviewGrid entries={entries} colors={courseColors} onDrop={dropCourse} />
+        </Modal>
+        <Modal title="Remove saved course?" visible={Boolean(removal)} wrapClassName="rec-dialog" centered
+          onOk={removeSavedCourse} okText="Remove" okButtonProps={{ danger: true }} confirmLoading={removing}
+          onCancel={() => { if (!removing) setRemoval(null) }} cancelButtonProps={{ disabled: removing }}>
+          {removal && <p>Remove {removal.code} ({removal.division}) from your saved timetable?</p>}
+        </Modal>
+        <Modal title="How it works" visible={helpOpen} onCancel={() => setHelpOpen(false)} footer={null} wrapClassName="rec-dialog" centered>
+          <p>Choose interests to see the top courses in each category, or pick a department to browse its courses by historical grades. Click a course or drag it into the timetable to preview a compatible division. Add to plan saves your draft to your ResoBin timetable.</p>
+          <p>Check prerequisites and courses you have already completed before registering.</p>
+        </Modal>
+        <Modal title="Filters" visible={filterOpen} onCancel={() => setFilterOpen(false)} footer={null} wrapClassName="rec-dialog" centered>
+          <div className="rec-filter-fields">
+            <label className="rec-credit-field" htmlFor="rec-filter-credits">
+              Maximum credits
+              <input id="rec-filter-credits" type="text" inputMode="numeric" pattern="[0-9]*"
+                placeholder="No limit" value={maxCredits} onChange={(event) => {
+                  const { value } = event.target
+                  if (/^\d*$/.test(value)) setMaxCredits(value)
+                }} />
+            </label>
+            <label className="rec-half-filter" htmlFor="rec-filter-half">
+              <input id="rec-filter-half" type="checkbox" checked={halfOnly} onChange={(event) => setHalfOnly(event.target.checked)} />
+              Half-semester courses only
+            </label>
+          </div>
+        </Modal>
+        <Modal title={`${gradeCode || ''} grade stats`} visible={Boolean(gradeCode)} onCancel={() => setGradeCode(null)}
+          footer={null} width={860} wrapClassName="rec-dialog" centered destroyOnClose>
+          {gradeCode && <CourseGradingContainer courseCode={gradeCode} showHeading={false} />}
+        </Modal>
+      </PageContainer>
+    </ThemeProvider>
+  )
+}
+
+export default Recommender

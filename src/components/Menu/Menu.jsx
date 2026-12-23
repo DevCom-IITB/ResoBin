@@ -37,6 +37,14 @@ const Menu = () => {
         to="/timetable"
       />
       <MenuItem
+        title="Recommender"
+        aria-label="Recommender"
+        className="menu-recommender"
+        icon={AcademicCap}
+        iconSize={iconSize}
+        to="/recommender"
+      />
+      <MenuItem
         title="Courses"
         icon={BookOpen}
         iconSize={iconSize}

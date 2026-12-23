@@ -3,30 +3,30 @@ import styled from 'styled-components/macro'
 
 import { cols, rows } from 'data/timetable'
 
-const ColHeader = ({ id, title }) => (
-  <ColContainer id={id}>{title}</ColContainer>
+const ColHeader = ({ id, title, compact }) => (
+  <ColContainer id={compact ? undefined : id} $track={id} data-timetable-column>{title}</ColContainer>
 )
 
-const RowHeader = ({ id, title }) => (
-  <RowContainer id={id}>{title}</RowContainer>
+const RowHeader = ({ id, title, compact }) => (
+  <RowContainer id={compact ? undefined : id} $track={id} data-timetable-time>{title}</RowContainer>
 )
 
-const TimetableLayout = ({ children }) => {
+const TimetableLayout = ({ children, columns = cols, timeRows = rows, compact = false }) => {
   return (
-    <div id="timetable-layout-wrapper">
-      <Container>
-        {cols.map(({ id, title }, index) => (
-          <ColHeader key={id} id={id} title={title} />
+    <div id={compact ? undefined : 'timetable-layout-wrapper'} data-timetable-layout>
+      <Container $columns={columns} $rows={timeRows} $compact={compact}>
+        {columns.map(({ id, title }) => (
+          <ColHeader key={id} id={id} title={title} compact={compact} />
         ))}
 
-        {rows.map(
+        {timeRows.map(
           ({ id, title }, index) =>
-            index % 2 === 0 && <RowHeader key={id} id={id} title={title} />
+            (compact ? Boolean(title) : index % 2 === 0) && <RowHeader key={id} id={id} title={title} compact={compact} />
         )}
 
-        {cols.map((col, i) =>
-          rows.map((row, j) => (
-            <TimetableFillerItem key={row.id} row={row} col={col} j={j} />
+        {columns.map((col) =>
+          timeRows.filter((row) => !compact || row.title).map((row) => (
+            <TimetableFillerItem key={row.id} row={row} col={col} $compact={compact} />
           ))
         )}
 
@@ -42,10 +42,10 @@ const Container = styled.div`
   display: grid;
   grid-template-rows:
     [tracks] 2rem
-    ${rows.map(({ id, title }, index) => `[${id}] 1fr `)};
+    ${({ $rows, $compact }) => $rows.map(({ id }) => `[${id}] ${$compact ? 'var(--timetable-slot-height, 3px)' : '1fr'}`).join(' ')};
   grid-template-columns:
     [times] 2.5rem
-    ${cols.map(({ id, title }, index) => `[${id}] 1fr `)};
+    ${({ $columns, $compact }) => $columns.map(({ id }) => `[${id}] ${$compact ? 'minmax(0, 1fr)' : '1fr'}`).join(' ')};
   margin-bottom: 1rem;
   padding: 0.75rem;
   overflow-x: scroll;
@@ -56,12 +56,25 @@ const Container = styled.div`
   > div {
     box-shadow: inset -1px -1px 0 ${({ theme }) => rgba(theme.primary, 0.1)};
   }
+
+  ${({ $compact }) => $compact && `
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: transparent;
+    border-radius: 0;
+
+    > div { box-shadow: inset 0 0 0 0.5px #4b455c; }
+    > span { padding: 0; background: transparent; color: #c4bacf; font-size: 0.625rem; }
+    > [data-timetable-time] { right: 0.25rem; }
+    > [data-timetable-column] { box-shadow: inset 0 0 0 0.5px #4b455c; }
+  `}
 `
 
 const ColContainer = styled.span`
   display: flex;
   grid-row: tracks;
-  grid-column: ${({ id }) => id};
+  grid-column: ${({ $track }) => $track};
   align-items: center;
   justify-content: center;
   padding: 0 1rem;
@@ -77,7 +90,7 @@ const RowContainer = styled.span`
   top: -0.4rem;
   right: 0.75rem;
   display: flex;
-  grid-row: ${({ id }) => id};
+  grid-row: ${({ $track }) => $track};
   grid-column: times;
   justify-content: flex-end;
   color: ${({ theme }) => theme.textColor};
@@ -86,7 +99,7 @@ const RowContainer = styled.span`
 `
 
 const TimetableFillerItem = styled.div`
-  grid-row: ${({ row }) => row.id};
+  grid-row: ${({ row, $compact }) => $compact ? `${row.id} / span 12` : row.id};
   grid-column: ${({ col }) => col.id};
-  min-height: 1.5rem;
+  min-height: ${({ $compact }) => $compact ? '0' : '1.5rem'};
 `

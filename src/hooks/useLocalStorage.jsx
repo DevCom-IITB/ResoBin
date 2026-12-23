@@ -1,5 +1,5 @@
 // Reference: www.usehooks.com/useLocalStorage
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 import { toast } from 'components/shared'
 
@@ -14,16 +14,19 @@ const useLocalStorage = (key, initialValue) => {
     }
   })
 
-  const setValue = (value) => {
+  const latestValue = useRef(storedValue)
+  const setValue = useCallback((value) => {
     try {
       const valueToStore =
-        value instanceof Function ? value(storedValue) : value
+        typeof value === 'function' ? value(latestValue.current) : value
+      if (Object.is(valueToStore, latestValue.current)) return
+      latestValue.current = valueToStore
       setStoredValue(valueToStore)
       window.localStorage.setItem(key, JSON.stringify(valueToStore))
     } catch (error) {
       toast({ status: 'error', content: error })
     }
-  }
+  }, [key])
   return [storedValue, setValue]
 }
 
