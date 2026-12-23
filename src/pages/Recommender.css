@@ -185,6 +185,10 @@
 .rec-planned button { display: flex; align-items: center; justify-content: center; min-width: 1.5rem; min-height: 1.5rem; padding: 0; border: 0; border-radius: 0.25rem; background: transparent; }
 .rec-planned button:hover { background: #48405a; }
 .rec-planned img { width: 0.72rem; }
+.rec-core { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.6rem; margin-bottom: 0.6rem; color: var(--rec-muted); font-size: 0.7rem; }
+.rec-core > span { color: #f6efff; font-weight: 600; }
+.rec-core small { flex-basis: 100%; }
+.rec-core .rec-core-disclaimer { flex-basis: 100%; margin: 0; padding: 0.45rem 0.65rem; border: 1px solid #a96c46; border-radius: 0.35rem; background: #39262b; color: #ffdfb9; font-size: 0.8rem; }
 .rec-calendar { max-height: 29rem; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; border: 1px solid #514963; border-radius: 0.75rem; background: #201b2e; scrollbar-color: #645a79 #201b2e; }
 .rec-calendar:focus-visible { outline: 2px solid var(--rec-muted); outline-offset: 2px; }
 .rec-calendar [data-timetable-layout] { min-width: 24rem; }
