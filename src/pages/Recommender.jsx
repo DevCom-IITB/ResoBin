@@ -696,20 +696,20 @@ const Recommender = () => {
               {error && <p className="rec-warning" role="alert">{error}</p>}
               {!loading && !error && orderedGroups.map((group) => {
                 const matches = visibleCourses(group)
-                const open = expanded[group.interest]
+                const open = Boolean(expanded[group.interest])
                 return (
                   <section className="rec-group" key={group.interest}>
                     <div className="rec-group-heading">
                       <h2>{departmentMode ? `Courses offered by ${group.interest}` : `Aligned with your interests in ‘${group.interest}’:`}</h2>
-                      {matches.length > 2 && (
-                        <button type="button" onClick={() => setExpanded({ ...expanded, [group.interest]: !open })}>
+                      {matches.length > 1 && (
+                        <button type="button" aria-expanded={open} onClick={() => setExpanded({ ...expanded, [group.interest]: !open })}>
                           {open ? 'Show less' : 'See all'} <img src={nextIcon} alt="" />
                         </button>
                       )}
                     </div>
                     {matches.length === 0 && <p>{group.courses.length ? 'No courses match these filters.' : 'No timetable-compatible courses with grading history since 2021.'}</p>}
-                    <div className="rec-cards">
-                      {matches.slice(0, open ? 10 : 2).map((course) => (
+                    <div className={open ? 'rec-cards' : 'rec-cards rec-cards-scroll'}>
+                      {matches.map((course) => (
                         <CourseCard key={course.code} course={course} selected={entries.some((entry) => entry.code === course.code)}
                           onPreview={togglePreview} onGrades={setGradeCode} />
                       ))}
