@@ -706,15 +706,20 @@ const Recommender = () => {
           <p>Check prerequisites and courses you have already completed before registering.</p>
         </Modal>
         <Modal title="Filters" visible={filterOpen} onCancel={() => setFilterOpen(false)} footer={null} wrapClassName="rec-dialog" centered>
-          <label htmlFor="rec-filter-credits">
-            Maximum credits{' '}
-            <input id="rec-filter-credits" type="number" min="0" value={maxCredits} onChange={(event) => setMaxCredits(event.target.value)} />
-          </label>
-          <p><label htmlFor="rec-filter-half">
-            <input id="rec-filter-half" type="checkbox" checked={halfOnly} onChange={(event) => setHalfOnly(event.target.checked)} />{' '}
-            Half-semester courses only
-          </label>
-          </p>
+          <div className="rec-filter-fields">
+            <label className="rec-credit-field" htmlFor="rec-filter-credits">
+              Maximum credits
+              <input id="rec-filter-credits" type="text" inputMode="numeric" pattern="[0-9]*"
+                placeholder="No limit" value={maxCredits} onChange={(event) => {
+                  const { value } = event.target
+                  if (/^\d*$/.test(value)) setMaxCredits(value)
+                }} />
+            </label>
+            <label className="rec-half-filter" htmlFor="rec-filter-half">
+              <input id="rec-filter-half" type="checkbox" checked={halfOnly} onChange={(event) => setHalfOnly(event.target.checked)} />
+              Half-semester courses only
+            </label>
+          </div>
         </Modal>
         <Modal title={`${gradeCode || ''} grade stats`} visible={Boolean(gradeCode)} onCancel={() => setGradeCode(null)}
           footer={null} width={860} wrapClassName="rec-dialog" centered destroyOnClose>
