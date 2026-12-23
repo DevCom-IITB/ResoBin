@@ -195,6 +195,7 @@ export const API = {
 
   semesters: {
     list: async () => APIInstance.get('/semesters'),
+    current: async () => APIInstance.get('/semesters/current'),
   },
 
   minors: {
@@ -221,6 +222,15 @@ export const API = {
   timetable: {
     list: async ({ params }) => APIInstance.get('/timetable', { params }),
     read: async ({ id }) => APIInstance.get(`/timetable/${id}`),
+    slots: async () => APIInstance.get('/slots'),
+  },
+
+  recommender: {
+    read: async () => APIInstance.get('/layer3/recommend-course-post/'),
+    list: async ({ rollNo, interests }) => APIInstance.post(
+      '/layer3/recommend-course-post/',
+      { roll_no: rollNo, interests, top_n: 10, group_by_interest: true }
+    ),
   },
   
   gradingStats: {

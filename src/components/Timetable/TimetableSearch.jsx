@@ -9,7 +9,7 @@ import styled, { createGlobalStyle } from 'styled-components/macro'
 import { useQueryString, useResponsive } from 'hooks'
 import { selectIsDropdownActive } from 'store/settingsSlice'
 
-const TimetableSearch = ({ loading, setLoading, data, addToTimetable }) => {
+const TimetableSearch = ({ loading, setLoading, data, addToTimetable, selectedTerm }) => {
   const { isDesktop } = useResponsive()
   const { deleteQueryString, getQueryString, setQueryString } = useQueryString()
   const showFilter = useSelector(selectIsDropdownActive)
@@ -44,7 +44,9 @@ const TimetableSearch = ({ loading, setLoading, data, addToTimetable }) => {
       if (!matchesCode && !matchesTitle) return
 
       const titlePart = title ? ` - ${title}` : ''
-      const timetables = semester?.[0]?.timetable || []
+      const timetables = semester?.find(({ season, year }) =>
+        season === selectedTerm?.season && String(year) === String(selectedTerm?.year)
+      )?.timetable || []
 
       if (timetables.length > 0) {
         timetables.forEach(

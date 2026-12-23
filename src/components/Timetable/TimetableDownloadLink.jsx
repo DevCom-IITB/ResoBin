@@ -52,16 +52,10 @@ END:VEVENT
       (_course) => _course?.code === data.course
     )
 
-    const courseSlots = lectureSlots.map((slot) => ({
-      slot,
-      grid: slots[slot],
-    }))
-    const tutSlots = tutorialSlots.map((slot) => ({
-      slot,
-      grid: slots[slot],
-    }))
+    const courseSlots = lectureSlots.map((slot) => slots[slot]).filter(Boolean)
+    const tutSlots = tutorialSlots.map((slot) => slots[slot]).filter(Boolean)
 
-    const courseEvents = courseSlots.map(({ slot, grid }, idx) => {
+    const courseEvents = courseSlots.map((grid) => {
       const startTimeHM = rows[grid.row.start].title.split(':')
       const endTimeHM = rows[grid.row.end].title.split(':')
       const weekdayFirstTwoChars = cols[grid.col - 1].title
@@ -73,11 +67,11 @@ END:VEVENT
         { hours: endTimeHM[0], minutes: endTimeHM[1] },
         weekdayFirstTwoChars,
         course,
-        courseTitle.title,
+        courseTitle?.title ?? course,
         lectureVenue
       )
     })
-    const tutEvents = tutSlots.map(({ slot, grid }, idx) => {
+    const tutEvents = tutSlots.map((grid) => {
       const startTimeHM = rows[grid.row.start].title.split(':')
       const endTimeHM = rows[grid.row.end].title.split(':')
       const weekdayFirstTwoChars = cols[grid.col - 1].title
@@ -89,7 +83,7 @@ END:VEVENT
         { hours: endTimeHM[0], minutes: endTimeHM[1] },
         weekdayFirstTwoChars,
         course,
-        courseTitle.title,
+        courseTitle?.title ?? course,
         ''
       )
     })
