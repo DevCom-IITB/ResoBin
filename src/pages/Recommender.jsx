@@ -33,6 +33,8 @@ const days = [...cols, { id: 'col-6', title: 'Saturday' }, { id: 'col-7', title:
 const NO_INTERESTS = []
 const NO_GROUPS = []
 const EMPTY_DRAFT = []
+const DEFAULT_GRADE_TERM = '2024/2' // Spring 2025 (academic year 2024-25, semester 2)
+const COLLAPSED_CARDS = 4 // cards per group before "See all"
 const normalizeInterests = (values) => [...new Map(values.map((value) => {
   const topic = value.trim().slice(0, 150)
   return [topic.toLowerCase(), topic]
@@ -110,6 +112,23 @@ function conflicts(first, second) {
     minuteOfDay(slot.startTime) < minuteOfDay(busy.endTime) &&
     minuteOfDay(busy.startTime) < minuteOfDay(slot.endTime)
   ))
+}
+
+// "5A", "5B" -> "5" (same slot, different days); labs and extras like "L1", "XC" stay as-is.
+function slotGroup(name) {
+  return /^\d+[A-Z]?$/.test(name) ? name.replace(/[A-Z]$/, '') : name
+}
+
+function inSlot(division, group) {
+  return division.slots.some((slot) => slotGroup(slot.slot) === group)
+}
+
+function slotOptions(courses) {
+  const groups = new Set(courses.flatMap((course) =>
+    course.compatibleDivisions.flatMap((division) => division.slots.map((slot) => slotGroup(slot.slot)))))
+  const numeric = (value) => /^\d+$/.test(value)
+  return [...groups].sort((a, b) => (numeric(b) - numeric(a)) || (numeric(a) ? a - b : a.localeCompare(b)))
+    .map((value) => ({ value, label: numeric(value) ? `Slot ${value}` : value }))
 }
 
 function slotNames(entry) {
@@ -258,16 +277,15 @@ const PreviewGrid = ({ entries, colors, onDrop }) => {
   )
 }
 
-const CourseCard = ({ course, selected, onPreview, onGrades }) => {
-  const division = [...course.compatibleDivisions].sort((a, b) => weeklyMinutes(a) - weeklyMinutes(b))[0]
+const CourseCard = ({ course, status, disabled, slot, onPreview, onGrades }) => {
+  const divisions = [...course.compatibleDivisions].sort((a, b) => weeklyMinutes(a) - weeklyMinutes(b))
+  const division = (slot && divisions.find((item) => inSlot(item, slot))) || divisions[0]
+  const addLabel = { draft: 'Remove', saved: 'In timetable' }[status] ?? 'Add course'
   return (
-    <article className={`rec-card${selected ? ' rec-card-selected' : ''}`}>
-      <button
-        type="button" className="rec-card-main" draggable
-        aria-label={`Preview ${course.code} ${course.title}`}
-        aria-pressed={selected}
+    <article className={`rec-card${status ? ' rec-card-selected' : ''}`}>
+      <div
+        className="rec-card-main" draggable
         onDragStart={(event) => event.dataTransfer.setData('text/plain', course.code)}
-        onClick={() => onPreview(course)}
       >
         <span className="rec-card-meta">
           {course.department}
@@ -278,15 +296,20 @@ const CourseCard = ({ course, selected, onPreview, onGrades }) => {
         <span className="rec-details">
           {course.credits != null && <span><img alt="" src={creditsIcon} />{course.credits} Credits</span>}
           {division.professor && <span><img alt="" src={personIcon} />{division.professor}</span>}
-          <span><img alt="" src={slotIcon} />{[...new Set(division.slots.map((slot) => slot.slot))].join(', ')}</span>
+          <span><img alt="" src={slotIcon} />{[...new Set(division.slots.map((item) => item.slot))].join(', ')}</span>
         </span>
-      </button>
-      <button type="button" className="rec-grades" onClick={() => onGrades(course.code)}>
-        <img alt="" src={gradeIcon} /> Grade stats
-        {course.grading && (
-          <span>Ranking avg. {course.grading.avgGrade.toFixed(2)} · {course.grading.year}, Sem {course.grading.semester}</span>
-        )}
-      </button>
+      </div>
+      <div className="rec-card-actions">
+        <button type="button" className="rec-grades" onClick={() => onGrades(course.code)}>
+          <img alt="" src={gradeIcon} /> Grade stats
+        </button>
+        <button type="button" className={`rec-card-add${status === 'draft' ? ' rec-card-remove' : ''}`}
+          disabled={status === 'saved' || disabled}
+          aria-label={status === 'draft' ? `Remove ${course.code} from draft` : `Add ${course.code} to draft timetable`}
+          onClick={() => onPreview(course)}>
+          {!status && '+ '}{addLabel}
+        </button>
+      </div>
     </article>
   )
 }
@@ -338,6 +361,7 @@ const Recommender = () => {
   const [expanded, setExpanded] = useState({})
   const [department, setDepartment] = useState()
   const [tag, setTag] = useState()
+  const [slotFilter, setSlotFilter] = useState()
   const [sort, setSort] = useState('best')
   const [maxCredits, setMaxCredits] = useState('')
   const [halfOnly, setHalfOnly] = useState(false)
@@ -497,7 +521,9 @@ const Recommender = () => {
       return
     }
     const busy = entries.flatMap((entry) => entry.slots)
-    const division = [...course.compatibleDivisions].sort((a, b) => weeklyMinutes(a) - weeklyMinutes(b))
+    // With a slot filter on, prefer divisions in that slot; otherwise the least time in class.
+    const division = [...course.compatibleDivisions]
+      .sort((a, b) => (slotFilter ? inSlot(b, slotFilter) - inSlot(a, slotFilter) : 0) || weeklyMinutes(a) - weeklyMinutes(b))
       .find((candidate) => !conflicts(candidate.slots, busy))
     if (!division) {
       reportSlotClash(`${course.code} overlaps with a saved or draft course.`)
@@ -505,7 +531,7 @@ const Recommender = () => {
     }
     setWarning(null)
     setDraft((items) => [...items, { course, division }])
-  }, [timetableReady, saving, entries, saved, slotMap, setDraft, reportSlotClash])
+  }, [timetableReady, saving, entries, saved, slotMap, slotFilter, setDraft, reportSlotClash])
 
   const dropCourse = useCallback((event) => {
     event.preventDefault()
@@ -603,10 +629,17 @@ const Recommender = () => {
     }
   }, [dispatch, removal, removing, saving])
 
+  function courseStatus(code) {
+    if (draft.some((item) => item.course.code === code)) return 'draft'
+    if (savedEntries.some((entry) => entry.code === code)) return 'saved'
+    return null
+  }
+
   function visibleCourses(group) {
     const matches = group.courses.filter((course) =>
       (!department || department === course.department) &&
       (!tag || tag === course.category) &&
+      (!slotFilter || course.compatibleDivisions.some((division) => inSlot(division, slotFilter))) &&
       (!maxCredits || (course.credits != null && course.credits <= Number(maxCredits))) &&
       (!halfOnly || course.isHalfSemester)
     )
@@ -644,6 +677,10 @@ const Recommender = () => {
                   placeholder="department" allowClear value={department} onClear={() => setDepartment(undefined)}
                   onSelect={(value) => setDepartment(value === department ? undefined : value)}
                   options={optionList(allCourses.map((course) => course.department))} />}
+                <Select {...toolbarSelect} className="rec-select" aria-label="Slot"
+                  placeholder="slot" allowClear value={slotFilter} onClear={() => setSlotFilter(undefined)}
+                  onSelect={(value) => setSlotFilter(value === slotFilter ? undefined : value)}
+                  options={slotOptions(allCourses)} />
                 {!departmentMode && interests.length > 0 && <Select {...topicSelect} className="rec-select rec-topic-select rec-interests"
                   allowClear aria-label="Interests" placeholder="Interests"
                   options={optionList(meta?.interests || [])} value={interests} onChange={saveInterests} />}
@@ -696,21 +733,23 @@ const Recommender = () => {
               {!loading && !error && orderedGroups.map((group) => {
                 const matches = visibleCourses(group)
                 const open = Boolean(expanded[group.interest])
+                const shown = open ? matches : matches.slice(0, COLLAPSED_CARDS)
                 return (
                   <section className="rec-group" key={group.interest}>
                     <div className="rec-group-heading">
                       <h2>{departmentMode ? `Courses offered by ${group.interest}` : `Aligned with your interests in ‘${group.interest}’:`}</h2>
-                      {matches.length > 1 && (
+                      {matches.length > COLLAPSED_CARDS && (
                         <button type="button" aria-expanded={open} onClick={() => setExpanded({ ...expanded, [group.interest]: !open })}>
-                          {open ? 'Show less' : 'See all'} <img src={nextIcon} alt="" />
+                          {open ? 'Show less' : `See all (${matches.length})`} <img src={nextIcon} alt="" />
                         </button>
                       )}
                     </div>
                     {matches.length === 0 && <p>{group.courses.length ? 'No courses match these filters.' : 'No timetable-compatible courses with grading history since 2021.'}</p>}
-                    <div className={open ? 'rec-cards' : 'rec-cards rec-cards-scroll'}>
-                      {matches.map((course) => (
-                        <CourseCard key={course.code} course={course} selected={entries.some((entry) => entry.code === course.code)}
-                          onPreview={togglePreview} onGrades={setGradeCode} />
+                    <div className="rec-cards">
+                      {shown.map((course) => (
+                        <CourseCard key={course.code} course={course} onPreview={togglePreview} onGrades={setGradeCode}
+                          disabled={saving || !timetableReady} slot={slotFilter}
+                          status={courseStatus(course.code)} />
                       ))}
                     </div>
                   </section>
@@ -803,7 +842,7 @@ const Recommender = () => {
           {removal && <p>Remove {removal.code} ({removal.division}) from your saved timetable?</p>}
         </Modal>
         <Modal title="How it works" visible={helpOpen} onCancel={() => setHelpOpen(false)} footer={null} wrapClassName="rec-dialog" centered>
-          <p>Choose interests to see the top courses in each category, or pick a department to browse its courses by historical grades. Click a course or drag it into the timetable to preview a compatible division. Add to plan saves your draft to your ResoBin timetable.</p>
+          <p>Choose interests to see the top courses in each category, or pick a department to browse its courses by historical grades. Press Add course or drag a course into the timetable to preview a compatible division. Add to plan saves your draft to your ResoBin timetable.</p>
           <p>Check prerequisites and courses you have already completed before registering.</p>
         </Modal>
         <Modal title="Filters" visible={filterOpen} onCancel={() => setFilterOpen(false)} footer={null} wrapClassName="rec-dialog" centered>
@@ -824,7 +863,7 @@ const Recommender = () => {
         </Modal>
         <Modal title={`${gradeCode || ''} grade stats`} visible={Boolean(gradeCode)} onCancel={() => setGradeCode(null)}
           footer={null} width={860} wrapClassName="rec-dialog" centered destroyOnClose>
-          {gradeCode && <CourseGradingContainer courseCode={gradeCode} showHeading={false} />}
+          {gradeCode && <CourseGradingContainer courseCode={gradeCode} showHeading={false} defaultTerm={DEFAULT_GRADE_TERM} />}
         </Modal>
       </PageContainer>
     </ThemeProvider>
