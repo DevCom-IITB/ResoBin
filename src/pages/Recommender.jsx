@@ -284,7 +284,7 @@ const CourseCard = ({ course, selected, onPreview, onGrades }) => {
       <button type="button" className="rec-grades" onClick={() => onGrades(course.code)}>
         <img alt="" src={gradeIcon} /> Grade stats
         {course.grading && (
-          <span>{course.grading.avgGrade.toFixed(2)} · {course.grading.year}, Sem {course.grading.semester}</span>
+          <span>Ranking avg. {course.grading.avgGrade.toFixed(2)} · {course.grading.year}, Sem {course.grading.semester}</span>
         )}
       </button>
     </article>
@@ -477,7 +477,6 @@ const Recommender = () => {
     slots: [...new Set(slotNames(entry))].map((name) => slotMap.get(name)).filter(Boolean),
   })), [saved, slotMap])
   const allCourses = useMemo(() => groups.flatMap((group) => group.courses), [groups])
-  const gradeSource = allCourses.find((course) => course.code === gradeCode)?.grading
   const draftEntries = useMemo(() => draft.map(({ course, division }) => ({
     ...course, id: division.timetableId, slots: division.slots, venue: division.venue,
     professor: division.professor, division: division.division, draft: true,
@@ -825,8 +824,7 @@ const Recommender = () => {
         </Modal>
         <Modal title={`${gradeCode || ''} grade stats`} visible={Boolean(gradeCode)} onCancel={() => setGradeCode(null)}
           footer={null} width={860} wrapClassName="rec-dialog" centered destroyOnClose>
-          {gradeCode && <CourseGradingContainer courseCode={gradeCode} showHeading={false}
-            rankingYear={gradeSource?.year} rankingSemester={gradeSource?.semester} />}
+          {gradeCode && <CourseGradingContainer courseCode={gradeCode} showHeading={false} />}
         </Modal>
       </PageContainer>
     </ThemeProvider>

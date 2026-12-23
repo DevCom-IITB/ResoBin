@@ -1,4 +1,3 @@
-import { Select } from 'antd'
 import { rgba } from 'polished'
 import React, { useState, useEffect } from 'react'
 import { useParams } from 'react-router-dom'
@@ -16,8 +15,6 @@ import styled, { useTheme } from 'styled-components/macro'
 import { LoaderAnimation } from 'components/shared'
 import { API } from 'config/api'
 
-const FIRST_GRADING_YEAR = 2021
-const SEMESTERS = [1, 2]
 const GRADE_ORDER = ['AP', 'AA', 'AB', 'BB', 'BC', 'CC', 'CD', 'DD', 'FF', 'FR', 'II']
 
 function displayableGrades(gradingData) {
@@ -33,90 +30,59 @@ function displayableGrades(gradingData) {
   })
 }
 
-const CourseGradingContainer = ({ courseCode, showHeading = true, rankingYear, rankingSemester } = {}) => {
+const CourseGradingContainer = ({ courseCode, showHeading = true } = {}) => {
   const { code: routeCode } = useParams()
   const theme = useTheme()
   const code = courseCode || routeCode
-  const calendarYear = new Date().getFullYear()
-  const [gradingData, setGradingData] = useState([])
-  const [latestTerm, setLatestTerm] = useState(null)
-  const [selectedTerm, setSelectedTerm] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState(false)
+  const [result, setResult] = useState(null)
 
   useEffect(() => {
     if (!code) return undefined
     let active = true
     const fetchData = async () => {
-      setLoading(true)
       const [stats, current] = await Promise.allSettled([
         API.gradingStats.list({ code }), API.semesters.current(),
       ])
       if (!active) return
 
-      const rows = Array.isArray(stats.value) ? stats.value : []
-      const recorded = rows.map(({ year, semester, gradingData: data }) => ({
-        year: Number(year), semester: Number(semester), divisions: displayableGrades(data),
-      })).filter(({ year, semester }) => Number.isInteger(year) && SEMESTERS.includes(semester))
-        .sort((a, b) => b.year - a.year || b.semester - a.semester)
       const currentYear = Number(current.value?.year)
-      // ASC labels both terms by the year in which the academic year starts.
-      const lastCompleted = currentYear && ['spring', 'autumn'].includes(current.value?.season)
-        ? { year: currentYear - 1, semester: current.value.season === 'spring' ? 1 : 2 }
-        : recorded.find(({ year, divisions }) => year <= calendarYear && divisions.length)
-          ?? { year: calendarYear - 1, semester: 2 }
-      const terms = recorded.filter(({ year, semester }) =>
-        year < lastCompleted.year || (year === lastCompleted.year && semester <= lastCompleted.semester)
+      const currentSeason = current.value?.season
+      if (!Number.isInteger(currentYear) || !['spring', 'autumn'].includes(currentSeason)) {
+        setResult({ code, error: 'Could not determine the previous semester.' })
+        return
+      }
+
+      // The previous term's ASC year is one less than the active term's calendar year.
+      const previousAutumn = currentSeason === 'spring'
+      const gradingYear = currentYear - 1
+      const semester = previousAutumn ? 1 : 2
+      const label = previousAutumn ? `Autumn ${gradingYear}` : `Spring ${currentYear}`
+      const rows = Array.isArray(stats.value) ? stats.value : []
+      const record = rows.find((row) =>
+        Number(row.year) === gradingYear && Number(row.semester) === semester
       )
-      const ranked = terms.find(({ year, semester, divisions }) =>
-        year === rankingYear && semester === rankingSemester && divisions.length
-      )
-      setLatestTerm(lastCompleted)
-      setGradingData(terms)
-      setSelectedTerm(ranked ?? terms.find(({ divisions }) => divisions.length) ?? lastCompleted)
-      setLoadError(stats.status === 'rejected')
-      setLoading(false)
+      setResult({
+        code,
+        label,
+        divisions: displayableGrades(record?.gradingData),
+        error: stats.status === 'rejected' ? 'Could not load grading data.' : null,
+      })
     }
     fetchData()
     return () => { active = false }
-  }, [calendarYear, code, rankingSemester, rankingYear])
+  }, [code])
 
-  if (loading || !selectedTerm || !latestTerm) return <LoaderAnimation />
+  if (!result || result.code !== code) return <LoaderAnimation />
 
-  const { year: selectedYear, semester: selectedSemester } = selectedTerm
-  const recordedYears = gradingData.map(({ year }) => year)
-  const firstYear = Math.min(FIRST_GRADING_YEAR, ...recordedYears)
-  const yearOptions = Array.from({ length: latestTerm.year - firstYear + 1 }, (_, index) => latestTerm.year - index)
-  const semesterOptions = selectedYear === latestTerm.year ? SEMESTERS.slice(0, latestTerm.semester) : SEMESTERS
-  const selected = gradingData.find(({ year, semester }) => year === selectedYear && semester === selectedSemester)
-  const latestAvailable = gradingData.find(({ divisions }) => divisions.length)
+  const { label, divisions, error } = result
 
   return (
     <>
       {showHeading && <Header><h2>Course Grading</h2></Header>}
-      <FiltersContainer>
-        <Select
-          value={selectedYear}
-          onChange={(year) => setSelectedTerm({
-            year, semester: year === latestTerm.year ? Math.min(selectedSemester, latestTerm.semester) : selectedSemester,
-          })}
-          options={yearOptions.map((year) => ({ value: year, label: year }))}
-          aria-label="Grading year"
-          getPopupContainer={(trigger) => trigger.parentElement}
-          style={{ minWidth: 120 }}
-        />
-        <Select
-          value={selectedSemester}
-          onChange={(semester) => setSelectedTerm({ year: selectedYear, semester })}
-          options={semesterOptions.map((semester) => ({ value: semester, label: `Semester ${semester}` }))}
-          aria-label="Grading semester"
-          getPopupContainer={(trigger) => trigger.parentElement}
-          style={{ minWidth: 150 }}
-        />
-      </FiltersContainer>
+      {label && <TermLabel>{label}</TermLabel>}
       <ChartsWrapper>
-        {selected?.divisions.length ? selected.divisions.map(({ division, chartData, total }) => (
-          <Container key={[selectedYear, selectedSemester, division].join('-')}>
+        {divisions?.length ? divisions.map(({ division, chartData, total }) => (
+          <Container key={division}>
             <h3>{division.charAt(0).toUpperCase() + division.slice(1)} · {total} students</h3>
             <ResponsiveContainer width="100%" height={244}>
               <BarChart data={chartData} margin={{ top: 4, right: 8, left: 0, bottom: 4 }}>
@@ -132,14 +98,7 @@ const CourseGradingContainer = ({ courseCode, showHeading = true, rankingYear, r
           </Container>
         )) : (
           <NoDataMessage>
-            {loadError ? <p>Could not load grading data.</p> : (
-              <p>No grading data recorded for {selectedYear}, Semester {selectedSemester}.</p>
-            )}
-            {latestAvailable && (
-              <button type="button" onClick={() => setSelectedTerm(latestAvailable)}>
-                View latest available · {latestAvailable.year}, Semester {latestAvailable.semester}
-              </button>
-            )}
+            <p>{error || `No grading data recorded for ${label}.`}</p>
           </NoDataMessage>
         )}
       </ChartsWrapper>
@@ -156,24 +115,9 @@ const Header = styled.div`
   margin: 1rem 0;
 `
 
-const FiltersContainer = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.65rem;
-  margin-bottom: 1rem;
-
-  .ant-select .ant-select-selector, .ant-select-dropdown {
-    border: 1px solid ${({ theme }) => rgba(theme.textColor, 0.22)} !important;
-    border-radius: 0.65rem !important;
-    background: ${({ theme }) => theme.secondary} !important;
-    color: ${({ theme }) => theme.textColor};
-  }
-
-  .ant-select-arrow, .ant-select-item { color: ${({ theme }) => theme.textColor}; }
-  .ant-select-item-option-active, .ant-select-item-option-selected {
-    background: ${({ theme }) => rgba(theme.primary, 0.2)};
-    color: ${({ theme }) => theme.textColor};
-  }
+const TermLabel = styled.p`
+  margin: 0 0 0.75rem;
+  font-weight: 600;
 `
 
 const ChartsWrapper = styled.div`
@@ -202,15 +146,5 @@ const NoDataMessage = styled.div`
   p {
     margin: 0;
     font-size: 1.1rem;
-  }
-
-  button {
-    margin-top: 0.75rem;
-    padding: 0.4rem 0.75rem;
-    border: 1px solid currentColor;
-    border-radius: 0.55rem;
-    background: transparent;
-    color: ${({ theme }) => theme.textColor};
-    cursor: pointer;
   }
 `
