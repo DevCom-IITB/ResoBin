@@ -1,5 +1,5 @@
 import { ArrowsExpand, ExternalLink } from '@styled-icons/heroicons-outline'
-import { Modal, Select, Tooltip } from 'antd'
+import { Modal, notification, Select, Tooltip } from 'antd'
 import { readableColor } from 'polished'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Helmet } from 'react-helmet-async'
@@ -30,6 +30,7 @@ import './Recommender.css'
 
 const days = [...cols, { id: 'col-6', title: 'Saturday' }, { id: 'col-7', title: 'Sunday' }]
 const NO_INTERESTS = []
+const EMPTY_DRAFT = []
 const normalizeInterests = (values) => [...new Map(values.map((value) => {
   const topic = value.trim().slice(0, 150)
   return [topic.toLowerCase(), topic]
@@ -107,6 +108,18 @@ function conflicts(first, second) {
     minuteOfDay(slot.startTime) < minuteOfDay(busy.endTime) &&
     minuteOfDay(busy.startTime) < minuteOfDay(slot.endTime)
   ))
+}
+
+function showSlotClash(description) {
+  notification.warning({
+    key: 'recommender-slot-clash',
+    message: 'Slot clash',
+    description,
+    placement: 'topRight',
+    top: 64,
+    duration: 4,
+    className: 'rec-clash-toast',
+  })
 }
 
 function slotNames(entry) {
@@ -306,7 +319,7 @@ const Recommender = () => {
   const [saved, setSaved] = useState([])
   const [slots, setSlots] = useState([])
   const [timetableReady, setTimetableReady] = useState(false)
-  const [draft, setDraft] = useState([])
+  const [drafts, setDrafts] = useLocalStorage('resobin.recommender.drafts', {})
   const [warning, setWarning] = useState('')
   const [saving, setSaving] = useState(false)
   const [removal, setRemoval] = useState(null)
@@ -324,8 +337,24 @@ const Recommender = () => {
   const [previewExpanded, setPreviewExpanded] = useState(false)
   const [creditAssignments, setCreditAssignments] = useLocalStorage('resobin.recommender.creditCategories', {})
   const assignmentKey = `${rollNo}:${meta?.semester?.season}-${meta?.semester?.year}`
+  const draftKey = interestKey && meta?.semester
+    ? `${interestKey}:${meta.semester.season}-${meta.semester.year}` : null
+  const draft = drafts?.[draftKey] ?? EMPTY_DRAFT
   const assignments = creditAssignments?.[assignmentKey] ?? {}
   const categoryFor = (entry) => assignments[entry.code] || catalogCreditCategory(entry.category)
+
+  const setDraft = useCallback((update) => {
+    if (!draftKey) return
+    setDrafts((plans) => {
+      const previous = plans?.[draftKey] ?? EMPTY_DRAFT
+      const next = typeof update === 'function' ? update(previous) : update
+      if (next === previous) return plans
+      const updated = { ...plans }
+      if (next.length) updated[draftKey] = next
+      else delete updated[draftKey]
+      return updated
+    })
+  }, [draftKey, setDrafts])
 
   const saveInterests = (values) => {
     if (!interestKey) return
@@ -372,6 +401,9 @@ const Recommender = () => {
         ])
         if (!active || current !== request) return
         setSaved(entries)
+        const savedCodes = new Set(entries.map(({ course }) => course))
+        setDraft((items) => items.some(({ course }) => savedCodes.has(course.code))
+          ? items.filter(({ course }) => !savedCodes.has(course.code)) : items)
         setSlots(definitions.filter((slot) => dayColumn(slot.day)))
         setTimetableReady(true)
       } catch {
@@ -384,7 +416,7 @@ const Recommender = () => {
       active = false
       window.removeEventListener('focus', load)
     }
-  }, [meta, revision, rollNo])
+  }, [meta, revision, rollNo, setDraft])
 
   useEffect(() => {
     if (!meta || !rollNo || !interests.length) {
@@ -439,12 +471,12 @@ const Recommender = () => {
     const division = [...course.compatibleDivisions].sort((a, b) => weeklyMinutes(a) - weeklyMinutes(b))
       .find((candidate) => !conflicts(candidate.slots, busy))
     if (!division) {
-      setWarning(`${course.code} clashes with your timetable or another preview course.`)
+      showSlotClash(`${course.code} overlaps with a saved or draft course.`)
       return
     }
     setWarning('')
-    setDraft([...draft, { course, division }])
-  }, [timetableReady, saving, entries, saved, slotMap, draft])
+    setDraft((items) => [...items, { course, division }])
+  }, [timetableReady, saving, entries, saved, slotMap, setDraft])
 
   const dropCourse = useCallback((event) => {
     event.preventDefault()
@@ -461,7 +493,7 @@ const Recommender = () => {
       return
     }
     addPreview(course)
-  }, [addPreview, draft, saving])
+  }, [addPreview, draft, saving, setDraft])
 
   const chooseDivision = (code, timetableId) => {
     const selection = draft.find((item) => item.course.code === code)
@@ -469,7 +501,7 @@ const Recommender = () => {
     if (!division || saving) return
     const busy = entries.filter((entry) => entry.code !== code).flatMap((entry) => entry.slots)
     if (conflicts(division.slots, busy)) {
-      setWarning(`${code} ${division.division} clashes with your timetable or another preview course.`)
+      showSlotClash(`${code} ${division.division} overlaps with a saved or draft course.`)
       return
     }
     setDraft((items) => items.map((item) => item.course.code === code ? { ...item, division } : item))
@@ -481,21 +513,37 @@ const Recommender = () => {
     setSaving(true)
     setWarning('')
     try {
-      const latest = await API.profile.timetable.read(meta.semester)
-      const occupied = latest.flatMap(slotNames).map((name) => slotMap.get(name))
+      const [latest, slotDefinitions] = await Promise.all([
+        API.profile.timetable.read(meta.semester), API.timetable.slots(),
+      ])
+      const latestSlots = new Map(slotDefinitions.filter((slot) => dayColumn(slot.day)).map((slot) => [slot.slot, slot]))
+      const occupied = latest.flatMap(slotNames).map((name) => latestSlots.get(name))
       if (occupied.some((slot) => !slot)) {
         setWarning('The saved timetable has an unverified slot. Refresh before adding courses.')
         return
       }
       const savedCodes = new Set(latest.map((entry) => entry.course))
-      const unavailable = draft.find(({ course, division }) =>
-        savedCodes.has(course.code) || conflicts(division.slots, occupied)
-      )
-      if (unavailable) {
-        setWarning(`${unavailable.course.code} clashes with the latest saved timetable or is already in it.`)
-        return
+      const pending = draft.filter(({ course }) => !savedCodes.has(course.code))
+      if (pending.length !== draft.length) {
+        setDraft((items) => items.filter(({ course }) => !savedCodes.has(course.code)))
       }
-      await draft.reduce(async (previous, { course, division }) => {
+      const sections = await Promise.all(pending.map(({ division }) => API.timetable.read({ id: division.timetableId })))
+      const blocked = sections.some((section, index) => {
+        const { course } = pending[index]
+        const sectionSlots = slotNames(section).map((name) => latestSlots.get(name))
+        if (section.course !== course.code || !sectionSlots.length || sectionSlots.some((slot) => !slot)) {
+          setWarning(`Could not verify the current slots for ${course.code}. Remove it from the draft and preview it again.`)
+          return true
+        }
+        if (conflicts(sectionSlots, occupied)) {
+          showSlotClash(`${course.code} overlaps with your latest timetable or another draft course.`)
+          return true
+        }
+        occupied.push(...sectionSlots)
+        return false
+      })
+      if (blocked) return
+      await pending.reduce(async (previous, { course, division }) => {
         await previous
         await API.profile.timetable.add({ id: division.timetableId })
         dispatch(updateTimetable(division.timetableId))
@@ -507,7 +555,7 @@ const Recommender = () => {
       setSaving(false)
       setRevision((value) => value + 1)
     }
-  }, [draft, saving, meta, slotMap, dispatch])
+  }, [draft, saving, meta, dispatch, setDraft])
 
   const removeSavedCourse = useCallback(async () => {
     if (!removal || removing || saving) return
