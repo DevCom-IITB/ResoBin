@@ -227,9 +227,13 @@ export const API = {
 
   recommender: {
     read: async () => APIInstance.get('/layer3/recommend-course-post/'),
-    list: async ({ rollNo, interests }) => APIInstance.post(
+    list: async ({ rollNo, interests, department }) => APIInstance.post(
       '/layer3/recommend-course-post/',
-      { roll_no: rollNo, interests, top_n: 10, group_by_interest: true }
+      {
+        roll_no: rollNo,
+        top_n: 10,
+        ...(department ? { department } : { interests, group_by_interest: true }),
+      }
     ),
   },
   

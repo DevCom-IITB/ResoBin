@@ -99,6 +99,10 @@
 .rec-interest-prompt h2, .rec-interest-prompt p { margin: 0; }
 .rec-interest-prompt h2 { font-size: 1.15rem; }
 .rec-interest-prompt p { color: var(--rec-muted); font-size: 0.8rem; }
+.rec-discovery-header, .rec-discovery-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.rec-discovery-header { width: 100%; justify-content: space-between; }
+.rec-discovery-modes .rec-control[aria-pressed="true"] { border-color: var(--rec-accent) !important; background: #49406c !important; }
+.rec-department-picker { width: min(100%, 28rem); }
 .rec-interest-actions { display: grid; width: min(100%, 39rem); grid-template-columns: minmax(0, 1fr) max-content; align-items: center; gap: 0.6rem; }
 .rec-interest-picker { min-width: 0; max-width: none; }
 .rec-topic-select .ant-select-selector { align-items: center; }

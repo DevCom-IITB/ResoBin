@@ -23,6 +23,7 @@ import TimetableLayout from 'components/Timetable/TimetableLayout'
 import { API } from 'config/api'
 import { cols } from 'data/timetable'
 import { useLocalStorage, useTimetableColors } from 'hooks'
+import { selectDepartments } from 'store/courseSlice'
 import { getProfileAction, selectUserProfile, updateTimetable } from 'store/userSlice'
 import { makeGradient, themes } from 'styles'
 
@@ -30,6 +31,7 @@ import './Recommender.css'
 
 const days = [...cols, { id: 'col-6', title: 'Saturday' }, { id: 'col-7', title: 'Sunday' }]
 const NO_INTERESTS = []
+const NO_GROUPS = []
 const EMPTY_DRAFT = []
 const normalizeInterests = (values) => [...new Map(values.map((value) => {
   const topic = value.trim().slice(0, 150)
@@ -294,14 +296,22 @@ const ascSort = (a, b) =>
 
 const Recommender = () => {
   const { rollNo } = useSelector(selectUserProfile)
+  const departments = useSelector(selectDepartments)
   const dispatch = useDispatch()
   const [meta, setMeta] = useState()
   const [interestsByStudent, setInterestsByStudent] = useLocalStorage('resobin.recommender.interests', {})
+  const [discoveryByStudent, setDiscoveryByStudent] = useLocalStorage('resobin.recommender.discovery', {})
   const interestKey = rollNo?.trim().toLowerCase()
   const interests = interestsByStudent?.[interestKey] ?? NO_INTERESTS
+  const discovery = discoveryByStudent?.[interestKey]
+  const departmentMode = discovery?.mode === 'department'
+  const selectedDepartment = departmentMode ? discovery.department : undefined
+  const searchInterests = departmentMode ? NO_INTERESTS : interests
+  const searchKey = JSON.stringify([rollNo, selectedDepartment, searchInterests])
   const [pendingInterests, setPendingInterests] = useState({ student: null, values: [] })
   const pendingSelection = pendingInterests.student === interestKey ? pendingInterests.values : NO_INTERESTS
-  const [groups, setGroups] = useState([])
+  const [recommendations, setRecommendations] = useState(null)
+  const groups = recommendations?.searchKey === searchKey ? recommendations.groups : NO_GROUPS
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState([])
@@ -363,6 +373,16 @@ const Recommender = () => {
     setInterestsByStudent({ ...interestsByStudent, [interestKey]: normalizeInterests(values) })
   }
 
+  const updateDiscovery = (selection) => {
+    setDepartment(undefined)
+    setExpanded({})
+    setError('')
+    setDiscoveryByStudent((previous) => ({
+      ...previous,
+      [interestKey]: { ...previous?.[interestKey], ...selection },
+    }))
+  }
+
   const setCreditCategory = (code, category) => {
     const updated = { ...assignments }
     if (category) updated[code] = category
@@ -378,7 +398,7 @@ const Recommender = () => {
         if (active) setMeta(settings)
       } catch {
         if (active) {
-          setError('Could not load course interests. Refresh to try again.')
+          setError('Could not load recommender settings. Refresh to try again.')
           setLoading(false)
         }
       }
@@ -419,8 +439,8 @@ const Recommender = () => {
   }, [meta, revision, rollNo, setDraft])
 
   useEffect(() => {
-    if (!meta || !rollNo || !interests.length) {
-      setGroups([])
+    if (!meta || !rollNo || (!selectedDepartment && !searchInterests.length)) {
+      setRecommendations(null)
       if (meta) setLoading(false)
       return undefined
     }
@@ -429,17 +449,27 @@ const Recommender = () => {
     setError('')
     const load = async () => {
       try {
-        const result = await API.recommender.list({ rollNo, interests })
-        if (active) setGroups(result.groups || [])
+        const result = await API.recommender.list({ rollNo, interests: searchInterests, department: selectedDepartment })
+        if (active) {
+          setRecommendations({
+            searchKey,
+            groups: selectedDepartment
+              ? [{ interest: result.department.name, courses: result.courses }]
+              : result.groups || [],
+          })
+        }
       } catch {
-        if (active) { setGroups([]); setError('Could not load recommendations. Try again.') }
+        if (active) {
+          setRecommendations(null)
+          setError('Could not load recommendations. Try again.')
+        }
       } finally {
         if (active) setLoading(false)
       }
     }
     load()
     return () => { active = false }
-  }, [meta, rollNo, interests, revision])
+  }, [meta, rollNo, searchInterests, selectedDepartment, searchKey, revision])
 
   const slotMap = useMemo(() => new Map(slots.map((slot) => [slot.slot, slot])), [slots])
   const savedEntries = useMemo(() => saved.map((entry) => ({
@@ -454,7 +484,7 @@ const Recommender = () => {
   })), [draft])
   const entries = useMemo(() => [...savedEntries, ...draftEntries], [savedEntries, draftEntries])
   const courseColors = useTimetableColors(savedEntries.map(({ code }) => code), draftEntries.map(({ code }) => code))
-  const orderedGroups = interests.map((interest) =>
+  const orderedGroups = departmentMode ? groups : interests.map((interest) =>
     groups.find((group) => group.interest === interest) || { interest, courses: [] }
   )
   const optionList = (values) => [...new Set(values.filter(Boolean))].sort()
@@ -611,11 +641,11 @@ const Recommender = () => {
                   placeholder="course tag" allowClear value={tag} onClear={() => setTag(undefined)}
                   onSelect={(value) => setTag(value === tag ? undefined : value)}
                   options={optionList(allCourses.map((course) => course.category))} />
-                <Select {...toolbarSelect} className="rec-select" aria-label="Department"
+                {!departmentMode && <Select {...toolbarSelect} className="rec-select" aria-label="Department"
                   placeholder="department" allowClear value={department} onClear={() => setDepartment(undefined)}
                   onSelect={(value) => setDepartment(value === department ? undefined : value)}
-                  options={optionList(allCourses.map((course) => course.department))} />
-                {interests.length > 0 && <Select {...topicSelect} className="rec-select rec-topic-select rec-interests"
+                  options={optionList(allCourses.map((course) => course.department))} />}
+                {!departmentMode && interests.length > 0 && <Select {...topicSelect} className="rec-select rec-topic-select rec-interests"
                   allowClear aria-label="Interests" placeholder="Interests"
                   options={optionList(meta?.interests || [])} value={interests} onChange={saveInterests} />}
                 <div className="rec-toolbar-priority">
@@ -629,36 +659,55 @@ const Recommender = () => {
                   <a className="rec-control rec-draft-link" href="#recommender-preview">draft timetable</a>
                 </div>
               </div>
-              {loading && <LoaderAnimation />}
-              {error && <p className="rec-warning" role="alert">{error}</p>}
-              {meta && rollNo && !interests.length && (
+              {meta && rollNo && (
                 <section className="rec-interest-prompt" aria-labelledby="rec-interest-heading">
-                  <h2 id="rec-interest-heading">What are you interested in?</h2>
-                  <p>Choose topics from the list or type your own and press Enter.</p>
-                  <div className="rec-interest-actions">
-                    <Select {...topicSelect} className="rec-select rec-topic-select rec-interest-picker" placement="topLeft"
-                      aria-label="Choose your interests" placeholder="Choose or type interests"
-                      options={optionList(meta.interests || [])} value={pendingSelection}
-                      onChange={(values) => setPendingInterests({ student: interestKey, values: normalizeInterests(values) })} />
-                    <button type="button" className="rec-control rec-show-recommendations" disabled={!pendingSelection.length}
-                      onClick={() => saveInterests(pendingSelection)}>Show recommendations</button>
+                  <div className="rec-discovery-header">
+                    <h2 id="rec-interest-heading">Find courses by interest or department</h2>
+                    <div className="rec-discovery-modes" role="group" aria-label="Recommendation mode">
+                      <button type="button" className="rec-control" aria-pressed={!departmentMode}
+                        onClick={() => updateDiscovery({ mode: 'interest' })}>By interest</button>
+                      <button type="button" className="rec-control" aria-pressed={departmentMode}
+                        onClick={() => updateDiscovery({ mode: 'department' })}>By department</button>
+                    </div>
                   </div>
+                  {departmentMode ? (
+                    <Select {...toolbarSelect} className="rec-select rec-interest-picker rec-department-picker"
+                      aria-label="Choose a department" placeholder="Choose a department" showSearch
+                      optionFilterProp="label" value={selectedDepartment}
+                      notFoundContent="No departments available"
+                      options={departments.map(({ slug, name }) => ({ value: slug, label: name }))}
+                      onChange={(value) => updateDiscovery({ department: value })} />
+                  ) : !interests.length && (
+                    <>
+                      <p>Choose topics from the list or type your own and press Enter.</p>
+                      <div className="rec-interest-actions">
+                        <Select {...topicSelect} className="rec-select rec-topic-select rec-interest-picker" placement="topLeft"
+                          aria-label="Choose your interests" placeholder="Choose or type interests"
+                          options={optionList(meta.interests || [])} value={pendingSelection}
+                          onChange={(values) => setPendingInterests({ student: interestKey, values: normalizeInterests(values) })} />
+                        <button type="button" className="rec-control rec-show-recommendations" disabled={!pendingSelection.length}
+                          onClick={() => saveInterests(pendingSelection)}>Show recommendations</button>
+                      </div>
+                    </>
+                  )}
                 </section>
               )}
+              {loading && <LoaderAnimation />}
+              {error && <p className="rec-warning" role="alert">{error}</p>}
               {!loading && !error && orderedGroups.map((group) => {
                 const matches = visibleCourses(group)
                 const open = expanded[group.interest]
                 return (
                   <section className="rec-group" key={group.interest}>
                     <div className="rec-group-heading">
-                      <h2>Aligned with your interests in ‘{group.interest}’:</h2>
+                      <h2>{departmentMode ? `Courses offered by ${group.interest}` : `Aligned with your interests in ‘${group.interest}’:`}</h2>
                       {matches.length > 2 && (
                         <button type="button" onClick={() => setExpanded({ ...expanded, [group.interest]: !open })}>
                           {open ? 'Show less' : 'See all'} <img src={nextIcon} alt="" />
                         </button>
                       )}
                     </div>
-                    {matches.length === 0 && <p>{group.courses.length ? 'No courses match these filters.' : 'No matching courses with grading history since 2021.'}</p>}
+                    {matches.length === 0 && <p>{group.courses.length ? 'No courses match these filters.' : 'No timetable-compatible courses with grading history since 2021.'}</p>}
                     <div className="rec-cards">
                       {matches.slice(0, open ? 10 : 2).map((course) => (
                         <CourseCard key={course.code} course={course} selected={entries.some((entry) => entry.code === course.code)}
@@ -755,7 +804,7 @@ const Recommender = () => {
           {removal && <p>Remove {removal.code} ({removal.division}) from your saved timetable?</p>}
         </Modal>
         <Modal title="How it works" visible={helpOpen} onCancel={() => setHelpOpen(false)} footer={null} wrapClassName="rec-dialog" centered>
-          <p>Select interests to see the top courses in each category. Click a course or drag it into the timetable to preview a compatible division. Add to plan saves your draft to your ResoBin timetable.</p>
+          <p>Choose interests to see the top courses in each category, or pick a department to browse its courses by historical grades. Click a course or drag it into the timetable to preview a compatible division. Add to plan saves your draft to your ResoBin timetable.</p>
           <p>Check prerequisites and courses you have already completed before registering.</p>
         </Modal>
         <Modal title="Filters" visible={filterOpen} onCancel={() => setFilterOpen(false)} footer={null} wrapClassName="rec-dialog" centered>
