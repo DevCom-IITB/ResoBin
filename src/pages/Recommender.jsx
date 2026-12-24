@@ -145,14 +145,14 @@ function draftCourseFromCatalog({ code, title, credits, category, semester }, te
   return { code, title, credits, category, compatibleDivisions }
 }
 
-const DraftCourseSearch = ({ term, slotMap, disabled, courseStatus, onAdd }) => {
+const DraftCourseSearch = ({ term, slotMap, draft, disabled, courseStatus, onAdd, onRemove }) => {
   const input = useRef(null)
   const [search, setSearch] = useState('')
   const [result, setResult] = useState(null)
+  const [focused, setFocused] = useState(false)
   const query = search.trim()
+  const showResults = focused && query.length >= 2
   const searching = query.length >= 2 && result?.query !== query
-
-  useEffect(() => { input.current?.focus() }, [])
 
   useEffect(() => {
     if (query.length < 2) return undefined
@@ -178,30 +178,44 @@ const DraftCourseSearch = ({ term, slotMap, disabled, courseStatus, onAdd }) => 
   else if (courses?.length === 0) message = 'No running courses match.'
 
   return (
-    <section className="rec-draft-search" id="rec-draft-search" aria-label="Search for a draft course">
-      <label className="rec-draft-query" htmlFor="rec-draft-course-query">
+    <div className="rec-draft-search" role="search" aria-label="Draft courses"
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false) }}>
+      <div className="rec-draft-query">
         <Search size={15} aria-hidden="true" />
-        <input id="rec-draft-course-query" ref={input} type="search" aria-label="Course code or title" placeholder="Course code or title"
-          value={search} onChange={(event) => setSearch(event.target.value)} />
-      </label>
-      {message && <p className="rec-draft-search-message" role="status">{message}</p>}
-      {!!courses?.length && <ul className="rec-draft-results" aria-label="Course search results">
-        {courses.map((record) => {
-          const course = draftCourseFromCatalog(record, term, slotMap)
-          const status = courseStatus(course.code)
-          const available = course.compatibleDivisions.length > 0
-          const availability = available ? 'Add to draft' : 'No scheduled slots'
-          const label = { saved: 'In timetable', draft: 'In draft' }[status] ?? availability
-          return (
-            <li key={course.code}>
-              <span><strong>{course.code}</strong> {course.title}</span>
-              <button type="button" className="rec-control" disabled={disabled || Boolean(status) || !available}
-                aria-label={`${label} ${course.code}`} onClick={() => onAdd(course)}>{label}</button>
-            </li>
-          )
-        })}
-      </ul>}
-    </section>
+        {draft.map(({ course }) => (
+          <button key={course.code} type="button" className="rec-draft-chip" disabled={disabled}
+            aria-label={`Remove ${course.code} from draft`} title={`Remove ${course.code} from draft`}
+            onClick={() => { input.current?.focus(); onRemove(course.code) }}>
+            {course.code} <span aria-hidden="true">×</span>
+          </button>
+        ))}
+        <input id="rec-draft-course-query" ref={input} type="search" aria-label="Course code or title" placeholder="Search courses"
+          disabled={disabled} value={search} onFocus={() => setFocused(true)}
+          onChange={(event) => { setFocused(true); setSearch(event.target.value) }}
+          onKeyDown={(event) => { if (event.key === 'Escape') setFocused(false) }} />
+      </div>
+      {showResults && <div className="rec-draft-popover">
+        {message && <p role="status">{message}</p>}
+        {!!courses?.length && <ul className="rec-draft-results" aria-label="Course search results">
+          {courses.map((record) => {
+            const course = draftCourseFromCatalog(record, term, slotMap)
+            const status = courseStatus(course.code)
+            const availability = course.compatibleDivisions.length ? 'Add to draft' : 'No scheduled slots'
+            const label = { saved: 'In timetable', draft: 'In draft' }[status] ?? availability
+            return (
+              <li key={course.code}>
+                <span><strong>{course.code}</strong> {course.title}</span>
+                <button type="button" className="rec-control" disabled={disabled || Boolean(status) || !course.compatibleDivisions.length}
+                  aria-label={`${label} ${course.code}`} onClick={() => {
+                    if (onAdd(course)) setSearch('')
+                    input.current?.focus()
+                  }}>{label}</button>
+              </li>
+            )
+          })}
+        </ul>}
+      </div>}
+    </div>
   )
 }
 
@@ -439,7 +453,6 @@ const Recommender = () => {
   const [helpOpen, setHelpOpen] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
   const [previewExpanded, setPreviewExpanded] = useState(false)
-  const [draftSearchOpen, setDraftSearchOpen] = useState(false)
   const [creditAssignments, setCreditAssignments] = useLocalStorage('resobin.recommender.creditCategories', {})
   const [coreSeeded, setCoreSeeded] = useLocalStorage('resobin.recommender.coreSeeded', {})
   const assignmentKey = `${rollNo}:${meta?.semester?.season}-${meta?.semester?.year}`
@@ -586,11 +599,10 @@ const Recommender = () => {
     .map((value) => ({ value, label: value }))
 
   const addPreview = useCallback((course) => {
-    if (!timetableReady || saving) return
-    if (entries.some((entry) => entry.code === course.code)) return
+    if (!timetableReady || saving || entries.some((entry) => entry.code === course.code)) return false
     if (saved.some((entry) => slotNames(entry).some((name) => !slotMap.has(name)))) {
       setWarning({ text: 'Some saved slots could not be verified. Refresh before adding a course.' })
-      return
+      return false
     }
     const busy = entries.flatMap((entry) => entry.slots)
     // With a slot filter on, prefer divisions in that slot; otherwise the least time in class.
@@ -599,10 +611,11 @@ const Recommender = () => {
       .find((candidate) => !conflicts(candidate.slots, busy))
     if (!division) {
       reportSlotClash(`${course.code} overlaps with a saved or draft course.`)
-      return
+      return false
     }
     setWarning(null)
     setDraft((items) => [...items, { course, division }])
+    return true
   }, [timetableReady, saving, entries, saved, slotMap, slotFilter, setDraft, reportSlotClash])
 
   const core = meta?.core
@@ -647,15 +660,19 @@ const Recommender = () => {
     if (course) addPreview(course)
   }, [allCourses, addPreview])
 
+  const removeDraftCourse = useCallback((code) => {
+    setDraft((items) => items.filter((item) => item.course.code !== code))
+    setWarning(null)
+  }, [setDraft])
+
   const togglePreview = useCallback((course) => {
     if (saving) return
     if (draft.some((item) => item.course.code === course.code)) {
-      setDraft((items) => items.filter((item) => item.course.code !== course.code))
-      setWarning(null)
+      removeDraftCourse(course.code)
       return
     }
     addPreview(course)
-  }, [addPreview, draft, saving, setDraft])
+  }, [addPreview, draft, saving, removeDraftCourse])
 
   const chooseDivision = (code, timetableId) => {
     const selection = draft.find((item) => item.course.code === code)
@@ -865,11 +882,8 @@ const Recommender = () => {
             </section>
             <aside className="rec-preview" id="recommender-preview" aria-label="Timetable preview">
               <div className="rec-preview-header">
-                <button type="button" className="rec-control rec-expand" aria-expanded={draftSearchOpen}
-                  aria-controls="rec-draft-search" disabled={!meta?.semester || !timetableReady}
-                  onClick={() => setDraftSearchOpen((open) => !open)}>
-                  <Search size="13" aria-hidden="true" /> Search courses
-                </button>
+                {meta?.semester && <DraftCourseSearch term={meta.semester} slotMap={slotMap} draft={draft}
+                  disabled={!timetableReady || saving} courseStatus={courseStatus} onAdd={addPreview} onRemove={removeDraftCourse} />}
                 <button type="button" className="rec-control rec-expand" aria-haspopup="dialog" onClick={() => setPreviewExpanded(true)}>
                   <ArrowsExpand size="13" aria-hidden="true" /> Expand timetable
                 </button>
@@ -879,8 +893,6 @@ const Recommender = () => {
                   </Link>
                 )}
               </div>
-              {draftSearchOpen && meta?.semester && <DraftCourseSearch term={meta.semester} slotMap={slotMap}
-                disabled={!timetableReady || saving} courseStatus={courseStatus} onAdd={addPreview} />}
               {entries.length > 0 && <div className="rec-preview-summary">
                 <CreditRing entries={entries} categoryFor={categoryFor} />
                 <ul className="rec-planned" aria-label="Planned courses">
@@ -918,8 +930,7 @@ const Recommender = () => {
                           title={entry.draft ? 'Remove from draft' : `Remove ${entry.division} from saved timetable`}
                           onClick={() => {
                             if (entry.draft) {
-                              setDraft((items) => items.filter((item) => item.course.code !== entry.code))
-                              setWarning(null)
+                              removeDraftCourse(entry.code)
                             } else {
                               setRemoval(entry)
                             }
