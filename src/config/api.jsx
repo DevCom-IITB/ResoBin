@@ -105,8 +105,8 @@ export const API = {
 
   // * Courses endpoints
   courses: {
-    list: async ({ params, cancelToken }) =>
-      APIInstance.get('/courses', { params, cancelToken }),
+    list: async ({ params, cancelToken, signal }) =>
+      APIInstance.get('/courses', { params, cancelToken, signal }),
     read: async ({ code }) => APIInstance.get(`/courses/${code}`),
     listResources: async ({ code }) =>
       APIInstance.get(`/courses/${code}/resources`),

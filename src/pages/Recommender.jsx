@@ -1,7 +1,7 @@
-import { ArrowsExpand, ExternalLink } from '@styled-icons/heroicons-outline'
+import { ArrowsExpand, ExternalLink, Search } from '@styled-icons/heroicons-outline'
 import { Modal, notification, Select, Tooltip } from 'antd'
 import { readableColor } from 'polished'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { useDispatch, useSelector } from 'react-redux'
 import { Link } from 'react-router-dom'
@@ -133,6 +133,76 @@ function slotOptions(courses) {
 
 function slotNames(entry) {
   return [...(entry.lectureSlots || []), ...(entry.tutorialSlots || [])]
+}
+
+function draftCourseFromCatalog({ code, title, credits, category, semester }, term, slotMap) {
+  const offering = semester?.find(({ season, year }) => season === term.season && Number(year) === Number(term.year))
+  const compatibleDivisions = (offering?.timetable ?? []).flatMap((section) => {
+    const slots = [...new Set(slotNames(section))].map((name) => slotMap.get(name))
+    if (!slots.length || slots.some((slot) => !slot)) return []
+    return [{ timetableId: section.id, division: section.division, professor: section.professor, venue: section.lectureVenue, slots }]
+  })
+  return { code, title, credits, category, compatibleDivisions }
+}
+
+const DraftCourseSearch = ({ term, slotMap, disabled, courseStatus, onAdd }) => {
+  const input = useRef(null)
+  const [search, setSearch] = useState('')
+  const [result, setResult] = useState(null)
+  const query = search.trim()
+  const searching = query.length >= 2 && result?.query !== query
+
+  useEffect(() => { input.current?.focus() }, [])
+
+  useEffect(() => {
+    if (query.length < 2) return undefined
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      try {
+        const { results } = await API.courses.list({
+          params: { q: query, search_fields: 'code,title', running: true, page_size: 12 },
+          signal: controller.signal,
+        })
+        if (!controller.signal.aborted) setResult({ query, courses: results })
+      } catch {
+        if (!controller.signal.aborted) setResult({ query, error: true })
+      }
+    }, 250)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [query])
+
+  const courses = result?.query === query ? result.courses : undefined
+  let message = ''
+  if (searching) message = 'Searching…'
+  else if (result?.query === query && result.error) message = 'Course search failed. Try another search.'
+  else if (courses?.length === 0) message = 'No running courses match.'
+
+  return (
+    <section className="rec-draft-search" id="rec-draft-search" aria-label="Search for a draft course">
+      <label className="rec-draft-query" htmlFor="rec-draft-course-query">
+        <Search size={15} aria-hidden="true" />
+        <input id="rec-draft-course-query" ref={input} type="search" aria-label="Course code or title" placeholder="Course code or title"
+          value={search} onChange={(event) => setSearch(event.target.value)} />
+      </label>
+      {message && <p className="rec-draft-search-message" role="status">{message}</p>}
+      {!!courses?.length && <ul className="rec-draft-results" aria-label="Course search results">
+        {courses.map((record) => {
+          const course = draftCourseFromCatalog(record, term, slotMap)
+          const status = courseStatus(course.code)
+          const available = course.compatibleDivisions.length > 0
+          const availability = available ? 'Add to draft' : 'No scheduled slots'
+          const label = { saved: 'In timetable', draft: 'In draft' }[status] ?? availability
+          return (
+            <li key={course.code}>
+              <span><strong>{course.code}</strong> {course.title}</span>
+              <button type="button" className="rec-control" disabled={disabled || Boolean(status) || !available}
+                aria-label={`${label} ${course.code}`} onClick={() => onAdd(course)}>{label}</button>
+            </li>
+          )
+        })}
+      </ul>}
+    </section>
+  )
 }
 
 const CreditRing = ({ entries, categoryFor }) => {
@@ -369,6 +439,7 @@ const Recommender = () => {
   const [helpOpen, setHelpOpen] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
   const [previewExpanded, setPreviewExpanded] = useState(false)
+  const [draftSearchOpen, setDraftSearchOpen] = useState(false)
   const [creditAssignments, setCreditAssignments] = useLocalStorage('resobin.recommender.creditCategories', {})
   const [coreSeeded, setCoreSeeded] = useLocalStorage('resobin.recommender.coreSeeded', {})
   const assignmentKey = `${rollNo}:${meta?.semester?.season}-${meta?.semester?.year}`
@@ -665,11 +736,11 @@ const Recommender = () => {
     }
   }, [dispatch, removal, removing, saving])
 
-  function courseStatus(code) {
+  const courseStatus = useCallback((code) => {
     if (draft.some((item) => item.course.code === code)) return 'draft'
     if (savedEntries.some((entry) => entry.code === code)) return 'saved'
     return null
-  }
+  }, [draft, savedEntries])
 
   function visibleCourses(group) {
     const matches = group.courses.filter((course) =>
@@ -794,15 +865,22 @@ const Recommender = () => {
             </section>
             <aside className="rec-preview" id="recommender-preview" aria-label="Timetable preview">
               <div className="rec-preview-header">
+                <button type="button" className="rec-control rec-expand" aria-expanded={draftSearchOpen}
+                  aria-controls="rec-draft-search" disabled={!meta?.semester || !timetableReady}
+                  onClick={() => setDraftSearchOpen((open) => !open)}>
+                  <Search size="13" aria-hidden="true" /> Search courses
+                </button>
+                <button type="button" className="rec-control rec-expand" aria-haspopup="dialog" onClick={() => setPreviewExpanded(true)}>
+                  <ArrowsExpand size="13" aria-hidden="true" /> Expand timetable
+                </button>
                 {meta?.semester && (
                   <Link className="rec-open-timetable" to="/timetable/week" aria-label="Open current semester in Timetable" title="Open in Timetable">
                     <ExternalLink size="16" aria-hidden="true" />
                   </Link>
                 )}
-                <button type="button" className="rec-control rec-expand" aria-haspopup="dialog" onClick={() => setPreviewExpanded(true)}>
-                  <ArrowsExpand size="13" aria-hidden="true" /> Expand timetable
-                </button>
               </div>
+              {draftSearchOpen && meta?.semester && <DraftCourseSearch term={meta.semester} slotMap={slotMap}
+                disabled={!timetableReady || saving} courseStatus={courseStatus} onAdd={addPreview} />}
               {entries.length > 0 && <div className="rec-preview-summary">
                 <CreditRing entries={entries} categoryFor={categoryFor} />
                 <ul className="rec-planned" aria-label="Planned courses">
