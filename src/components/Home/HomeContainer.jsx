@@ -687,18 +687,18 @@ const AnnouncementDismiss = styled.button`
   }
 `
 
-const TabsRow = styled.div`
+const CoursesWrapper = styled.div`
+  width: 100%;
+  margin: 0;
+  padding: 0 clamp(0.5rem, 1.5vw, 1rem);
+`
+
+const TabsRow = styled(CoursesWrapper)`
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
+  gap: 0.5rem 1rem;
   margin-top: 2.5rem;
-  margin-left: clamp(0.95rem, 1vw, 1.05rem);
   flex-wrap: wrap;
-
-  @media (max-width: 768px) {
-    justify-content: flex-start;
-  }
 `
 
 const TabsWrapper = styled.div`
@@ -735,12 +735,8 @@ const TotalCredits = styled.div`
   color: #d6c9f8;
   font-size: clamp(13px, 1.2vw, 16px);
   font-weight: 500;
-`
-
-const CoursesWrapper = styled.div`
-  width: 100%;
-  margin: 0;
-  padding: 0 clamp(0.5rem, 1.5vw, 1rem);
+  margin-inline-start: auto;
+  text-align: right;
 `
 
 const OuterContainer = styled.div`
