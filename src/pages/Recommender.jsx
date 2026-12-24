@@ -114,6 +114,11 @@ function conflicts(first, second) {
   ))
 }
 
+function clashDescription(code, slots, entries) {
+  const overlapping = [...new Set(entries.filter((entry) => conflicts(slots, entry.slots)).map((entry) => entry.code))]
+  return overlapping.length ? `${code} clashes with ${overlapping.join(', ')}.` : ''
+}
+
 // "5A", "5B" -> "5" (same slot, different days); labs and extras like "L1", "XC" stay as-is.
 function slotGroup(name) {
   return /^\d+[A-Z]?$/.test(name) ? name.replace(/[A-Z]$/, '') : name
@@ -616,7 +621,9 @@ const Recommender = () => {
       .sort((a, b) => (slotFilter ? inSlot(b, slotFilter) - inSlot(a, slotFilter) : 0) || weeklyMinutes(a) - weeklyMinutes(b))
       .find((candidate) => !conflicts(candidate.slots, busy))
     if (!division) {
-      reportSlotClash(`${course.code} overlaps with a saved or draft course.`)
+      const clash = clashDescription(course.code, course.compatibleDivisions.flatMap((candidate) => candidate.slots), entries)
+      if (clash) reportSlotClash(clash)
+      else setWarning({ text: `No scheduled division could be verified for ${course.code}.` })
       return false
     }
     setWarning(null)
@@ -632,23 +639,24 @@ const Recommender = () => {
   // (their first-year division first, then least time in class), skipping any that clash.
   const addCoreCourses = useCallback(() => {
     if (!timetableReady || saving || !missingCore.length) return
-    const busy = entries.flatMap((entry) => entry.slots)
+    const busy = [...entries]
     const added = []
     const clashing = []
     missingCore.forEach((course) => {
-      const division = course.compatibleDivisions.find((candidate) => !conflicts(candidate.slots, busy))
+      const division = course.compatibleDivisions.find((candidate) => !busy.some((entry) => conflicts(candidate.slots, entry.slots)))
       if (!division) {
-        clashing.push(course.code)
+        const clash = clashDescription(course.code, course.compatibleDivisions.flatMap((candidate) => candidate.slots), busy)
+        if (clash) clashing.push(clash)
         return
       }
-      busy.push(...division.slots)
+      busy.push({ code: course.code, slots: division.slots })
       added.push({ course, division })
     })
     if (added.length) {
       setDraft((items) => [...items, ...added.filter(({ course }) => !items.some((item) => item.course.code === course.code))])
     }
     if (clashing.length) {
-      reportSlotClash(`Core ${clashing.length > 1 ? 'courses' : 'course'} ${clashing.join(', ')} could not be added: every division overlaps with your timetable.`)
+      reportSlotClash(clashing.join(' '))
     }
   }, [timetableReady, saving, missingCore, entries, setDraft, reportSlotClash])
 
@@ -684,9 +692,9 @@ const Recommender = () => {
     const selection = draft.find((item) => item.course.code === code)
     const division = selection?.course.compatibleDivisions.find((item) => item.timetableId === timetableId)
     if (!division || saving) return
-    const busy = entries.filter((entry) => entry.code !== code).flatMap((entry) => entry.slots)
-    if (conflicts(division.slots, busy)) {
-      reportSlotClash(`${code} ${division.division} overlaps with a saved or draft course.`)
+    const clash = clashDescription(`${code} ${division.division}`, division.slots, entries.filter((entry) => entry.code !== code))
+    if (clash) {
+      reportSlotClash(clash)
       return
     }
     setDraft((items) => items.map((item) => item.course.code === code ? { ...item, division } : item))
@@ -702,8 +710,8 @@ const Recommender = () => {
         API.profile.timetable.read(meta.semester), API.timetable.slots(),
       ])
       const latestSlots = new Map(slotDefinitions.filter((slot) => dayColumn(slot.day)).map((slot) => [slot.slot, slot]))
-      const occupied = latest.flatMap(slotNames).map((name) => latestSlots.get(name))
-      if (occupied.some((slot) => !slot)) {
+      const occupied = latest.map((entry) => ({ code: entry.course, slots: slotNames(entry).map((name) => latestSlots.get(name)) }))
+      if (occupied.some((entry) => entry.slots.some((slot) => !slot))) {
         setWarning({ text: 'The saved timetable has an unverified slot. Refresh before adding courses.' })
         return
       }
@@ -720,11 +728,12 @@ const Recommender = () => {
           setWarning({ text: `Could not verify the current slots for ${course.code}. Remove it from the draft and preview it again.` })
           return true
         }
-        if (conflicts(sectionSlots, occupied)) {
-          reportSlotClash(`${course.code} overlaps with your latest timetable or another draft course.`)
+        const clash = clashDescription(course.code, sectionSlots, occupied)
+        if (clash) {
+          reportSlotClash(clash)
           return true
         }
-        occupied.push(...sectionSlots)
+        occupied.push({ code: course.code, slots: sectionSlots })
         return false
       })
       if (blocked) return
