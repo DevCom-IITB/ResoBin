@@ -201,7 +201,7 @@ const StyledInput = styled(Input)`
   height: 2.2rem;
   background: #2b273b !important;
   border: 1px solid #3e3e60 !important;
-  border-radius: 8px;
+  border-radius: 999px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
 
   .ant-input {
@@ -233,13 +233,11 @@ const Overlay = styled.div`
 
 const Suggestions = styled.div`
   position: absolute;
-  top: 100%;
-  left: 0;
-  width: 100%;
+  top: calc(100% + 0.25rem);
+  inset-inline: 5%;
   background-color: #2b273b;
   border: 1px solid #3e3e60;
-  border-top: none;
-  border-radius: 0 0 8px 8px;
+  border-radius: 0.85rem;
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4);
   max-height: 200px;
   overflow-y: auto;
