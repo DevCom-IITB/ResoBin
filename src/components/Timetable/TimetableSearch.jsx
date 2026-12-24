@@ -1,7 +1,6 @@
 import { LoadingOutlined } from '@ant-design/icons'
 import { Search } from '@styled-icons/heroicons-outline'
 import { Input } from 'antd'
-import { rgba } from 'polished'
 import { useState } from 'react'
 import { useSelector } from 'react-redux'
 import styled, { createGlobalStyle } from 'styled-components/macro'
@@ -151,12 +150,6 @@ const SearchContainer = styled.div`
   align-items: center;
   justify-content: center;
   height: 3rem;
-  background: linear-gradient(
-    0deg,
-    ${({ theme }) => rgba(theme.darksecondary, 0)} 0%,
-    ${({ theme }) => rgba(theme.darksecondary, 0)} 30%,
-    ${({ theme }) => rgba(theme.darksecondary, 1)} 50%
-  );
 `
 
 const StyledIcon = styled(({ Icon, className, ...props }) => {

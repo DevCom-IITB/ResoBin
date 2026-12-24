@@ -45,6 +45,8 @@ import TimetableDownloadLink from './TimetableDownloadLink'
 import TimetableSearch from './TimetableSearch'
 import TimetableShareButton from './TimetableShareButton'
 
+const weekdayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+
 const TimetableContainer = () => {
   const dispatch = useDispatch()
   const courseAPILoading = useSelector(selectCourseAPILoading)
@@ -797,46 +799,22 @@ const TimetableContainer = () => {
 
   const todayEvents = getTodayEvents()
 
-  const detectClashes = () => {
-    const clashes = []
-    const eventsByDayAndTime = {}
+  const scheduledEvents = events.filter((event) => event.type !== 'Reminder')
+  const warnings = new Set()
+  scheduledEvents.forEach((first, index) => {
+    scheduledEvents.slice(index + 1).forEach((second) => {
+      if (first.dayIndex !== second.dayIndex ||
+          (first.eventDate && second.eventDate && first.eventDate !== second.eventDate) ||
+          (first.courseCode && first.courseCode === second.courseCode)) return
 
-    // Filter out reminder events from clash detection
-    events
-      .filter((event) => event.type !== 'Reminder')
-      .forEach((event) => {
-        const key = `${event.dayIndex}-${event.startRow}`
-        if (!eventsByDayAndTime[key]) {
-          eventsByDayAndTime[key] = []
-        }
-        eventsByDayAndTime[key].push(event)
-      })
+      const start = first.startRow >= second.startRow ? first : second
+      const end = first.endRow <= second.endRow ? first : second
+      if (start.startRow >= end.endRow) return
 
-    Object.values(eventsByDayAndTime).forEach((eventsInSlot) => {
-      if (eventsInSlot.length > 1) {
-        const dayNames = [
-          'Monday',
-          'Tuesday',
-          'Wednesday',
-          'Thursday',
-          'Friday',
-          'Saturday',
-          'Sunday',
-        ]
-        const event = eventsInSlot[0]
-        const dayName = dayNames[event.dayIndex] || 'Unknown'
-        const courseNames = eventsInSlot.map((e) => e.courseCode).join(', ')
-
-        clashes.push(
-          `Time clash on ${dayName} (${event.startTime} - ${event.endTime}): ${courseNames}`
-        )
-      }
+      const names = [first.courseCode || first.title, second.courseCode || second.title].sort()
+      warnings.add(`${names.join(' and ')} clash on ${weekdayNames[first.dayIndex]} (${start.startTime}–${end.endTime}).`)
     })
-
-    return clashes
-  }
-
-  const warnings = detectClashes()
+  })
 
   const dayDateString = getDayViewDateDisplay(currentDate)
   const dateString = getDateDisplay(currentDate)
@@ -936,10 +914,10 @@ const TimetableContainer = () => {
         </CoursesListInfo>
         <ClashAlerts>
           {!loading &&
-            warnings.map((warning) => (
+            [...warnings].map((warning) => (
               <Alert
                 key={warning}
-                message="Warning"
+                message="Slot clash"
                 description={warning}
                 type="warning"
                 showIcon

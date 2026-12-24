@@ -1,7 +1,7 @@
-import { ArrowsExpand, ExternalLink } from '@styled-icons/heroicons-outline'
+import { ArrowsExpand, ExternalLink, Search } from '@styled-icons/heroicons-outline'
 import { Modal, notification, Select, Tooltip } from 'antd'
 import { readableColor } from 'polished'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { useDispatch, useSelector } from 'react-redux'
 import { Link } from 'react-router-dom'
@@ -114,6 +114,11 @@ function conflicts(first, second) {
   ))
 }
 
+function clashDescription(code, slots, entries) {
+  const overlapping = [...new Set(entries.filter((entry) => conflicts(slots, entry.slots)).map((entry) => entry.code))]
+  return overlapping.length ? `${code} clashes with ${overlapping.join(', ')}.` : ''
+}
+
 // "5A", "5B" -> "5" (same slot, different days); labs and extras like "L1", "XC" stay as-is.
 function slotGroup(name) {
   return /^\d+[A-Z]?$/.test(name) ? name.replace(/[A-Z]$/, '') : name
@@ -133,6 +138,96 @@ function slotOptions(courses) {
 
 function slotNames(entry) {
   return [...(entry.lectureSlots || []), ...(entry.tutorialSlots || [])]
+}
+
+function draftCourseFromCatalog({ code, title, credits, category, semester }, term, slotMap) {
+  const offering = semester?.find(({ season, year }) => season === term.season && Number(year) === Number(term.year))
+  const compatibleDivisions = (offering?.timetable ?? []).flatMap((section) => {
+    const slots = [...new Set(slotNames(section))].map((name) => slotMap.get(name))
+    if (!slots.length || slots.some((slot) => !slot)) return []
+    return [{ timetableId: section.id, division: section.division, professor: section.professor, venue: section.lectureVenue, slots }]
+  })
+  return { code, title, credits, category, compatibleDivisions }
+}
+
+const DraftCourseSearch = ({ term, slotMap, draft, disabled, courseStatus, onAdd, onRemove }) => {
+  const input = useRef(null)
+  const [search, setSearch] = useState('')
+  const [result, setResult] = useState(null)
+  const [focused, setFocused] = useState(false)
+  const query = search.trim()
+  const showResults = focused && query.length >= 2
+  const searching = query.length >= 2 && result?.query !== query
+
+  useEffect(() => {
+    if (query.length < 2) return undefined
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      try {
+        const { results } = await API.courses.list({
+          params: { q: query, search_fields: 'code,title', running: true, page_size: 12 },
+          signal: controller.signal,
+        })
+        if (!controller.signal.aborted) setResult({ query, courses: results })
+      } catch {
+        if (!controller.signal.aborted) setResult({ query, error: true })
+      }
+    }, 250)
+    return () => { clearTimeout(timer); controller.abort() }
+  }, [query])
+
+  const courses = result?.query === query ? result.courses : undefined
+  let message = ''
+  if (searching) message = 'Searching…'
+  else if (result?.query === query && result.error) message = 'Course search failed. Try another search.'
+  else if (courses?.length === 0) message = 'No running courses match.'
+
+  return (
+    <div className="rec-draft-search" role="search" aria-label="Draft courses"
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false) }}>
+      <div className="rec-draft-query">
+        <Search size={15} aria-hidden="true" />
+        {draft.map(({ course }) => (
+          <button key={course.code} type="button" className="rec-draft-chip" disabled={disabled}
+            aria-label={`Remove ${course.code} from draft`} title={`Remove ${course.code} from draft`}
+            onClick={() => { input.current?.focus(); onRemove(course.code) }}>
+            {course.code} <span aria-hidden="true">×</span>
+          </button>
+        ))}
+        <input ref={input} type="search" aria-label="Course code or title" placeholder="Search courses"
+          disabled={disabled} value={search} onFocus={() => setFocused(true)}
+          onChange={(event) => { setFocused(true); setSearch(event.target.value) }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && showResults) {
+              event.preventDefault()
+              event.stopPropagation()
+              setFocused(false)
+            }
+          }} />
+      </div>
+      {showResults && <div className="rec-draft-popover">
+        {message && <p role="status">{message}</p>}
+        {!!courses?.length && <ul className="rec-draft-results" aria-label="Course search results">
+          {courses.map((record) => {
+            const course = draftCourseFromCatalog(record, term, slotMap)
+            const status = courseStatus(course.code)
+            const availability = course.compatibleDivisions.length ? 'Add to draft' : 'No scheduled slots'
+            const label = { saved: 'In timetable', draft: 'In draft' }[status] ?? availability
+            return (
+              <li key={course.code}>
+                <span><strong>{course.code}</strong> {course.title}</span>
+                <button type="button" className="rec-control" disabled={disabled || Boolean(status) || !course.compatibleDivisions.length}
+                  aria-label={`${label} ${course.code}`} onClick={() => {
+                    if (onAdd(course)) setSearch('')
+                    input.current?.focus()
+                  }}>{label}</button>
+              </li>
+            )
+          })}
+        </ul>}
+      </div>}
+    </div>
+  )
 }
 
 const CreditRing = ({ entries, categoryFor }) => {
@@ -515,11 +610,10 @@ const Recommender = () => {
     .map((value) => ({ value, label: value }))
 
   const addPreview = useCallback((course) => {
-    if (!timetableReady || saving) return
-    if (entries.some((entry) => entry.code === course.code)) return
+    if (!timetableReady || saving || entries.some((entry) => entry.code === course.code)) return false
     if (saved.some((entry) => slotNames(entry).some((name) => !slotMap.has(name)))) {
       setWarning({ text: 'Some saved slots could not be verified. Refresh before adding a course.' })
-      return
+      return false
     }
     const busy = entries.flatMap((entry) => entry.slots)
     // With a slot filter on, prefer divisions in that slot; otherwise the least time in class.
@@ -527,11 +621,14 @@ const Recommender = () => {
       .sort((a, b) => (slotFilter ? inSlot(b, slotFilter) - inSlot(a, slotFilter) : 0) || weeklyMinutes(a) - weeklyMinutes(b))
       .find((candidate) => !conflicts(candidate.slots, busy))
     if (!division) {
-      reportSlotClash(`${course.code} overlaps with a saved or draft course.`)
-      return
+      const clash = clashDescription(course.code, course.compatibleDivisions.flatMap((candidate) => candidate.slots), entries)
+      if (clash) reportSlotClash(clash)
+      else setWarning({ text: `No scheduled division could be verified for ${course.code}.` })
+      return false
     }
     setWarning(null)
     setDraft((items) => [...items, { course, division }])
+    return true
   }, [timetableReady, saving, entries, saved, slotMap, slotFilter, setDraft, reportSlotClash])
 
   const core = meta?.core
@@ -542,23 +639,24 @@ const Recommender = () => {
   // (their first-year division first, then least time in class), skipping any that clash.
   const addCoreCourses = useCallback(() => {
     if (!timetableReady || saving || !missingCore.length) return
-    const busy = entries.flatMap((entry) => entry.slots)
+    const busy = [...entries]
     const added = []
     const clashing = []
     missingCore.forEach((course) => {
-      const division = course.compatibleDivisions.find((candidate) => !conflicts(candidate.slots, busy))
+      const division = course.compatibleDivisions.find((candidate) => !busy.some((entry) => conflicts(candidate.slots, entry.slots)))
       if (!division) {
-        clashing.push(course.code)
+        const clash = clashDescription(course.code, course.compatibleDivisions.flatMap((candidate) => candidate.slots), busy)
+        if (clash) clashing.push(clash)
         return
       }
-      busy.push(...division.slots)
+      busy.push({ code: course.code, slots: division.slots })
       added.push({ course, division })
     })
     if (added.length) {
       setDraft((items) => [...items, ...added.filter(({ course }) => !items.some((item) => item.course.code === course.code))])
     }
     if (clashing.length) {
-      reportSlotClash(`Core ${clashing.length > 1 ? 'courses' : 'course'} ${clashing.join(', ')} could not be added: every division overlaps with your timetable.`)
+      reportSlotClash(clashing.join(' '))
     }
   }, [timetableReady, saving, missingCore, entries, setDraft, reportSlotClash])
 
@@ -576,23 +674,27 @@ const Recommender = () => {
     if (course) addPreview(course)
   }, [allCourses, addPreview])
 
+  const removeDraftCourse = useCallback((code) => {
+    setDraft((items) => items.filter((item) => item.course.code !== code))
+    setWarning(null)
+  }, [setDraft])
+
   const togglePreview = useCallback((course) => {
     if (saving) return
     if (draft.some((item) => item.course.code === course.code)) {
-      setDraft((items) => items.filter((item) => item.course.code !== course.code))
-      setWarning(null)
+      removeDraftCourse(course.code)
       return
     }
     addPreview(course)
-  }, [addPreview, draft, saving, setDraft])
+  }, [addPreview, draft, saving, removeDraftCourse])
 
   const chooseDivision = (code, timetableId) => {
     const selection = draft.find((item) => item.course.code === code)
     const division = selection?.course.compatibleDivisions.find((item) => item.timetableId === timetableId)
     if (!division || saving) return
-    const busy = entries.filter((entry) => entry.code !== code).flatMap((entry) => entry.slots)
-    if (conflicts(division.slots, busy)) {
-      reportSlotClash(`${code} ${division.division} overlaps with a saved or draft course.`)
+    const clash = clashDescription(`${code} ${division.division}`, division.slots, entries.filter((entry) => entry.code !== code))
+    if (clash) {
+      reportSlotClash(clash)
       return
     }
     setDraft((items) => items.map((item) => item.course.code === code ? { ...item, division } : item))
@@ -608,8 +710,8 @@ const Recommender = () => {
         API.profile.timetable.read(meta.semester), API.timetable.slots(),
       ])
       const latestSlots = new Map(slotDefinitions.filter((slot) => dayColumn(slot.day)).map((slot) => [slot.slot, slot]))
-      const occupied = latest.flatMap(slotNames).map((name) => latestSlots.get(name))
-      if (occupied.some((slot) => !slot)) {
+      const occupied = latest.map((entry) => ({ code: entry.course, slots: slotNames(entry).map((name) => latestSlots.get(name)) }))
+      if (occupied.some((entry) => entry.slots.some((slot) => !slot))) {
         setWarning({ text: 'The saved timetable has an unverified slot. Refresh before adding courses.' })
         return
       }
@@ -626,11 +728,12 @@ const Recommender = () => {
           setWarning({ text: `Could not verify the current slots for ${course.code}. Remove it from the draft and preview it again.` })
           return true
         }
-        if (conflicts(sectionSlots, occupied)) {
-          reportSlotClash(`${course.code} overlaps with your latest timetable or another draft course.`)
+        const clash = clashDescription(course.code, sectionSlots, occupied)
+        if (clash) {
+          reportSlotClash(clash)
           return true
         }
-        occupied.push(...sectionSlots)
+        occupied.push({ code: course.code, slots: sectionSlots })
         return false
       })
       if (blocked) return
@@ -665,11 +768,11 @@ const Recommender = () => {
     }
   }, [dispatch, removal, removing, saving])
 
-  function courseStatus(code) {
+  const courseStatus = useCallback((code) => {
     if (draft.some((item) => item.course.code === code)) return 'draft'
     if (savedEntries.some((entry) => entry.code === code)) return 'saved'
     return null
-  }
+  }, [draft, savedEntries])
 
   function visibleCourses(group) {
     const matches = group.courses.filter((course) =>
@@ -686,6 +789,10 @@ const Recommender = () => {
 
   const timetableWarning = warning && (
     <p className="rec-warning rec-timetable-warning" role={warning.isClash ? undefined : 'alert'}>{warning.text}</p>
+  )
+  const draftCourseSearch = meta?.semester && (
+    <DraftCourseSearch term={meta.semester} slotMap={slotMap} draft={draft}
+      disabled={!timetableReady || saving} courseStatus={courseStatus} onAdd={addPreview} onRemove={removeDraftCourse} />
   )
 
   return (
@@ -794,14 +901,15 @@ const Recommender = () => {
             </section>
             <aside className="rec-preview" id="recommender-preview" aria-label="Timetable preview">
               <div className="rec-preview-header">
+                {draftCourseSearch}
+                <button type="button" className="rec-control rec-expand" aria-haspopup="dialog" onClick={() => setPreviewExpanded(true)}>
+                  <ArrowsExpand size="13" aria-hidden="true" /> Expand timetable
+                </button>
                 {meta?.semester && (
                   <Link className="rec-open-timetable" to="/timetable/week" aria-label="Open current semester in Timetable" title="Open in Timetable">
                     <ExternalLink size="16" aria-hidden="true" />
                   </Link>
                 )}
-                <button type="button" className="rec-control rec-expand" aria-haspopup="dialog" onClick={() => setPreviewExpanded(true)}>
-                  <ArrowsExpand size="13" aria-hidden="true" /> Expand timetable
-                </button>
               </div>
               {entries.length > 0 && <div className="rec-preview-summary">
                 <CreditRing entries={entries} categoryFor={categoryFor} />
@@ -840,8 +948,7 @@ const Recommender = () => {
                           title={entry.draft ? 'Remove from draft' : `Remove ${entry.division} from saved timetable`}
                           onClick={() => {
                             if (entry.draft) {
-                              setDraft((items) => items.filter((item) => item.course.code !== entry.code))
-                              setWarning(null)
+                              removeDraftCourse(entry.code)
                             } else {
                               setRemoval(entry)
                             }
@@ -883,6 +990,7 @@ const Recommender = () => {
           centered destroyOnClose footer={null} width="min(68rem, calc(100vw - 1.5rem))"
           wrapClassName="rec-dialog rec-zoom"
           maskStyle={{ backgroundColor: 'rgb(13 10 22 / 70%)' }}>
+          {draftCourseSearch && <div className="rec-preview-header">{draftCourseSearch}</div>}
           {previewExpanded && timetableWarning}
           <PreviewGrid entries={entries} colors={courseColors} onDrop={dropCourse} />
         </Modal>
