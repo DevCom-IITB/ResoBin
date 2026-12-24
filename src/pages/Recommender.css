@@ -110,6 +110,7 @@
 .rec-topic-select .ant-select-selection-overflow-item { min-width: 0; flex: 0 1 auto; }
 .rec-topic-select .ant-select-selection-overflow-item-rest { flex: 0 0 auto; }
 .rec-topic-select .ant-select-selection-overflow-item-suffix { min-width: 1.5rem; flex: 1 1 2.5rem; }
+.rec-topic-select.ant-select-multiple .ant-select-selection-item { border-radius: 0.5rem; }
 .rec-topic-select .ant-select-selection-item-content { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rec-topic-select.ant-select-focused .ant-select-selector { border-color: #9a85d3 !important; box-shadow: 0 0 0 2px #9a85d33b !important; }
 .rec-interest-picker .ant-select-selector { height: 2.25rem; padding: 0 1.65rem 0 0.7rem !important; }
@@ -154,6 +155,13 @@
 .rec-open-timetable { position: absolute; right: 0; display: grid; width: 2rem; height: 2rem; place-items: center; border-radius: 0.65rem; color: inherit; }
 .rec-open-timetable:hover { background: #302842; color: #fff; }
 .rec-preview-summary { display: grid; grid-template-columns: clamp(2.65rem, 3.7vw, 4rem) minmax(3.8rem, 0.8fr) minmax(0, 1.8fr); align-items: center; gap: clamp(0.3rem, 0.65vw, 0.7rem); min-height: 4.2rem; margin-bottom: 0.6rem; }
+@keyframes rec-summary-enter {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rec-preview-summary { animation: rec-summary-enter 200ms cubic-bezier(0.2, 0.7, 0.3, 1); transform-origin: top center; }
+}
 .rec-credits { position: relative; display: grid; width: 100%; aspect-ratio: 1; place-items: center; }
 .rec-credit-ring { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-width: 8px; }
 .rec-ring-track { stroke: #49415b; }

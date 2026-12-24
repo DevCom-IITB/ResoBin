@@ -803,7 +803,7 @@ const Recommender = () => {
                   <ArrowsExpand size="13" aria-hidden="true" /> Expand timetable
                 </button>
               </div>
-              <div className="rec-preview-summary">
+              {entries.length > 0 && <div className="rec-preview-summary">
                 <CreditRing entries={entries} categoryFor={categoryFor} />
                 <ul className="rec-planned" aria-label="Planned courses">
                   {entries.map((entry) => {
@@ -852,7 +852,7 @@ const Recommender = () => {
                     )
                   })}
                 </ul>
-              </div>
+              </div>}
               {core && (core.courses.length > 0 || core.notOffered.length > 0) && (
                 <div className="rec-core">
                   <span>Semester {core.semesterNumber} core courses</span>

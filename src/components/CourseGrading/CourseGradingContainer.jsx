@@ -113,6 +113,7 @@ const CourseGradingContainer = ({ courseCode, showHeading = true, defaultTerm } 
             value={selected.value}
             options={terms.map(({ value, label: name }) => ({ value, label: name }))}
             onChange={(value) => setResult({ ...result, selected: terms.find((term) => term.value === value) })}
+            dropdownMatchSelectWidth={false}
             getPopupContainer={(trigger) => trigger.parentElement}
           />
         </TermPicker>
@@ -160,7 +161,7 @@ const TermLabel = styled.p`
 const TermPicker = styled.div`
   margin-bottom: 0.75rem;
 
-  .ant-select { min-width: 9.5rem; }
+  .ant-select { width: min(100%, 12rem); }
   .ant-select .ant-select-selector, .ant-select-dropdown {
     border: 1px solid ${({ theme }) => rgba(theme.textColor, 0.22)} !important;
     border-radius: 0.65rem !important;
@@ -168,6 +169,8 @@ const TermPicker = styled.div`
     color: ${({ theme }) => theme.textColor};
   }
   .ant-select-arrow, .ant-select-item { color: ${({ theme }) => theme.textColor}; }
+  .ant-select-item-option { border-radius: 0.45rem; }
+  .ant-select-item-option-content { white-space: normal; }
   .ant-select-item-option-active, .ant-select-item-option-selected {
     background: ${({ theme }) => rgba(theme.primary, 0.2)};
   }
