@@ -372,6 +372,31 @@ const PreviewGrid = ({ entries, colors, onDrop }) => {
   )
 }
 
+const CONSENT_NOTES = { Required: 'Instructor consent required', Conditional: 'Instructor consent may be required' }
+
+const Prerequisites = ({ code, prerequisites }) => {
+  if (!prerequisites) return <span className="rec-prereqs rec-prereqs-none">No prereqs listed</span>
+  const { courses = [], instructorConsent, remarks = [] } = prerequisites
+  const consent = CONSENT_NOTES[instructorConsent]
+  let summary = instructorConsent === 'Required' ? 'Instructor consent' : 'See notes'
+  if (courses.length) summary = courses.join('; ')
+  return (
+    <Tooltip trigger={['hover', 'focus', 'click']} placement="top" overlayClassName="rec-event-tooltip" destroyTooltipOnHide
+      title={(
+        <div className="rec-event-details">
+          <strong>{code} prerequisites</strong>
+          {courses.map((item) => <span key={item}>{item}</span>)}
+          {consent && <span>{consent}</span>}
+          {remarks.map((item) => <span key={item}>{item}</span>)}
+        </div>
+      )}>
+      <button type="button" className="rec-prereqs" aria-label={`${code} prerequisites: ${[...courses, consent, ...remarks].filter(Boolean).join('. ')}`}>
+        <span>Prereq</span>{summary}
+      </button>
+    </Tooltip>
+  )
+}
+
 const CourseCard = ({ course, status, disabled, slot, onPreview, onGrades }) => {
   const divisions = [...course.compatibleDivisions].sort((a, b) => weeklyMinutes(a) - weeklyMinutes(b))
   const division = (slot && divisions.find((item) => inSlot(item, slot))) || divisions[0]
@@ -395,9 +420,12 @@ const CourseCard = ({ course, status, disabled, slot, onPreview, onGrades }) => 
         </span>
       </div>
       <div className="rec-card-actions">
-        <button type="button" className="rec-grades" onClick={() => onGrades(course.code)}>
-          <img alt="" src={gradeIcon} /> Grade stats
-        </button>
+        <div className="rec-card-tools">
+          <button type="button" className="rec-grades" onClick={() => onGrades(course.code)}>
+            <img alt="" src={gradeIcon} /> Grade stats
+          </button>
+          <Prerequisites code={course.code} prerequisites={course.prerequisites} />
+        </div>
         <button type="button" className={`rec-card-add${status === 'draft' ? ' rec-card-remove' : ''}`}
           disabled={status === 'saved' || disabled}
           aria-label={status === 'draft' ? `Remove ${course.code} from draft` : `Add ${course.code} to draft timetable`}
