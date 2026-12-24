@@ -150,6 +150,11 @@
 .rec-details img, .rec-grades img { width: 0.8rem; flex: none; }
 .rec-grades { min-width: 0; padding: 0.13rem 0.38rem; border: 1px solid #89829a; border-radius: 0.25rem; color: #fff; background: transparent; font-size: 0.65rem !important; }
 .rec-grades span { padding-left: 0.35rem; border-left: 1px solid #89829a; color: var(--rec-muted); }
+.rec-card-tools { display: flex; align-items: center; gap: 0.35rem; flex: 1; min-width: 0; }
+.rec-card-tools .rec-grades { flex: none; }
+.rec-prereqs { min-width: 0; overflow: hidden; padding: 0.13rem 0.38rem; border: 1px solid #89829a; border-radius: 0.25rem; color: #fff; background: transparent; font-size: 0.65rem; white-space: nowrap; text-overflow: ellipsis; cursor: help; }
+.rec-prereqs > span { margin-right: 0.35rem; padding-right: 0.35rem; border-right: 1px solid #89829a; color: var(--rec-muted); }
+.rec-prereqs-none { border-style: dashed; color: var(--rec-muted); cursor: default; }
 
 .rec-preview { min-width: 0; align-self: start; position: sticky; top: 4rem; scroll-margin-top: 4rem; }
 .rec-preview-header { position: relative; z-index: 5; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.35rem; min-height: 2.15rem; margin-bottom: 0.55rem; color: var(--rec-muted); font-size: 0.72rem; }
