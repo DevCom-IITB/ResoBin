@@ -1,5 +1,6 @@
+import { AcademicCap, ArrowRight, X } from '@styled-icons/heroicons-outline'
 import axios from 'axios'
-import React, { useState, useCallback, useEffect } from 'react'
+import React, { useState, useCallback, useEffect, useRef } from 'react'
 // import { FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 import { useSelector } from 'react-redux'
 import { useNavigate, Link } from 'react-router-dom'
@@ -9,6 +10,7 @@ import uploadIcon from 'assets/svgs/cloud-upload-white.svg'
 import { toast } from 'components/shared'
 import { API } from 'config/api'
 import { coursePageUrl } from 'helpers'
+import { useLocalStorage } from 'hooks'
 import { selectSemesters } from 'store/courseSlice'
 import { selectUserProfile } from 'store/userSlice'
 
@@ -412,19 +414,53 @@ const TopReqCourses = () => {
 const HomeContainer = () => {
   const profile = useSelector(selectUserProfile)
   const [loadingg, setLoadingg] = useState(false) // No longer needed for course fetching
+  const welcomeHeading = useRef(null)
+  const [dismissedAnnouncements, setDismissedAnnouncements] = useLocalStorage(
+    'resobin.home.recommenderAnnouncement', {}
+  )
+  const studentKey = profile?.rollNo?.trim().toLowerCase()
+  const showAnnouncement = studentKey && !dismissedAnnouncements?.[studentKey]
+  const dismissAnnouncement = () => setDismissedAnnouncements((previous) => ({
+    ...previous,
+    [studentKey]: true,
+  }))
 
   return (
     <Container>
       <MainContent>
         <HeaderRow>
           <div>
-            <WelcomeText>
+            <WelcomeText ref={welcomeHeading} tabIndex={-1}>
               Welcome back, {profile?.name?.split(' ')?.[0]}!
             </WelcomeText>
             <Subtitle>Here&apos;s everything you need for today</Subtitle>
           </div>
           <SearchBar loading={loadingg} setLoading={setLoadingg} />
         </HeaderRow>
+
+        {showAnnouncement && (
+          <RecommenderAnnouncement aria-labelledby="recommender-announcement-heading">
+            <AnnouncementIcon><AcademicCap size={23} aria-hidden="true" /></AnnouncementIcon>
+            <AnnouncementCopy>
+              <span>New in ResoBin</span>
+              <h2 id="recommender-announcement-heading">Find courses that fit your timetable</h2>
+              <p>Browse by interest or department, compare past grades, and preview courses before adding them to your plan.</p>
+            </AnnouncementCopy>
+            <AnnouncementLink to="/recommender" onClick={dismissAnnouncement}>
+              Try Recommender <ArrowRight size={16} aria-hidden="true" />
+            </AnnouncementLink>
+            <AnnouncementDismiss
+              type="button"
+              aria-label="Dismiss Recommender announcement"
+              onClick={() => {
+                dismissAnnouncement()
+                welcomeHeading.current?.focus()
+              }}
+            >
+              <X size={18} aria-hidden="true" />
+            </AnnouncementDismiss>
+          </RecommenderAnnouncement>
+        )}
 
         <QuickActions />
         <CoursesThisSemester />
@@ -512,6 +548,130 @@ const Subtitle = styled.div`
 
   @media (max-width: 768px) {
     font-size: 0.9rem;
+  }
+`
+
+const RecommenderAnnouncement = styled.section`
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin: 1.35rem 1rem 0;
+  padding: 1.05rem 3.5rem 1.05rem 1rem;
+  border: 1px solid #625189;
+  border-radius: 0.85rem;
+  background: linear-gradient(110deg, #352653, #252033 75%);
+
+  @media (max-width: 1100px) {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+
+  @media (max-width: 600px) {
+    grid-template-columns: minmax(0, 1fr);
+    margin-inline: 0.75rem;
+    padding: 0.85rem;
+  }
+`
+
+const AnnouncementIcon = styled.div`
+  display: grid;
+  width: 2.65rem;
+  height: 2.65rem;
+  place-items: center;
+  border-radius: 0.7rem;
+  background: #514074;
+  color: #e9dcff;
+
+  @media (max-width: 600px) {
+    display: none;
+  }
+`
+
+const AnnouncementCopy = styled.div`
+  span {
+    color: #d4bbff;
+    font-size: 0.73rem;
+    font-weight: 600;
+  }
+
+  h2 {
+    margin: 0.22rem 0;
+    color: #fff;
+    font-size: clamp(1rem, 1.3vw, 1.2rem);
+    line-height: 1.3;
+  }
+
+  p {
+    margin: 0;
+    color: #d9cee8;
+    font-size: 0.82rem;
+    line-height: 1.45;
+  }
+
+  @media (max-width: 600px) {
+    span, h2 { padding-inline-end: 2.4rem; }
+  }
+`
+
+const AnnouncementLink = styled(Link)`
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-self: start;
+  gap: 0.45rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: 0.55rem;
+  background: #cdb8fb;
+  color: #1d1331;
+  font-weight: 700;
+  white-space: nowrap;
+
+  &:hover {
+    background: #e0d0ff;
+    color: #1d1331;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 3px;
+  }
+
+  @media (max-width: 1100px) {
+    grid-column: 2;
+  }
+
+  @media (max-width: 600px) {
+    grid-column: 1;
+    max-width: 100%;
+    white-space: normal;
+
+    svg { flex: none; }
+  }
+`
+
+const AnnouncementDismiss = styled.button`
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border: 0;
+  border-radius: 0.6rem;
+  background: transparent;
+  color: #d9cee8;
+  cursor: pointer;
+
+  &:hover {
+    background: #493961;
+    color: #fff;
+  }
+
+  &:focus-visible {
+    outline: 2px solid #fff;
   }
 `
 
