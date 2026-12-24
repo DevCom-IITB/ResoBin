@@ -85,6 +85,7 @@ const Title = styled.h4`
     font-weight: 400;
     font-size: 0.875rem;
     letter-spacing: 0.5px;
+    text-align: left;
     white-space: nowrap;
     text-overflow: ellipsis;
   }
