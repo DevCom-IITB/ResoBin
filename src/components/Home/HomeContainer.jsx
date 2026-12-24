@@ -1,4 +1,5 @@
-import { AcademicCap, ArrowRight, X } from '@styled-icons/heroicons-outline'
+import { ArrowRight, X } from '@styled-icons/heroicons-outline'
+import { Explore } from '@styled-icons/material-outlined'
 import axios from 'axios'
 import React, { useState, useCallback, useEffect, useRef } from 'react'
 // import { FiChevronLeft, FiChevronRight } from 'react-icons/fi';
@@ -431,7 +432,7 @@ const HomeContainer = () => {
 
         {!announcementDismissed && (
           <RecommenderAnnouncement aria-labelledby="recommender-announcement-heading">
-            <AnnouncementIcon><AcademicCap size={23} aria-hidden="true" /></AnnouncementIcon>
+            <AnnouncementIcon><Explore size={23} aria-hidden="true" /></AnnouncementIcon>
             <AnnouncementCopy>
               <span>New in ResoBin</span>
               <h2 id="recommender-announcement-heading">Find courses that fit your timetable</h2>
@@ -544,15 +545,33 @@ const Subtitle = styled.div`
 
 const RecommenderAnnouncement = styled.section`
   position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 0.75rem 1rem;
   margin: 1.35rem 1rem 0;
   padding: 1.05rem 3.5rem 1.05rem 1rem;
-  border: 1px solid #625189;
+  border: 1px solid #a98acf55;
   border-radius: 0.85rem;
-  background: linear-gradient(110deg, #352653, #252033 75%);
+  background:
+    linear-gradient(180deg, #ffffff14, transparent 48%),
+    linear-gradient(115deg, transparent 52%, #c047ac45 70%, #f5b5e32b 75%, transparent 86%),
+    radial-gradient(ellipse at 94% 20%, #752b75, transparent 48%),
+    radial-gradient(ellipse at 0% 12%, #44276b, transparent 52%),
+    #111735;
+  box-shadow: inset 0 1px 0 #ffffff1f;
+
+  &::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(circle, #f4ccff 0.5px, transparent 0.8px) 0 0 / 4px 4px;
+    opacity: 0.09;
+    pointer-events: none;
+  }
 
   @media (max-width: 1100px) {
     grid-template-columns: auto minmax(0, 1fr);
@@ -572,7 +591,8 @@ const AnnouncementIcon = styled.div`
   height: 2.65rem;
   place-items: center;
   border-radius: 0.7rem;
-  background: #514074;
+  border: 1px solid #e4d4ff38;
+  background: #e4d4ff20;
   color: #e9dcff;
 
   @media (max-width: 600px) {
@@ -613,8 +633,9 @@ const AnnouncementLink = styled(Link)`
   justify-self: start;
   gap: 0.45rem;
   padding: 0.45rem 0.8rem;
+  border: 1px solid #f7ecff85;
   border-radius: 0.55rem;
-  background: #cdb8fb;
+  background: linear-gradient(180deg, #e7d8ff, #cdb8fb);
   color: #1d1331;
   font-weight: 700;
   white-space: nowrap;
