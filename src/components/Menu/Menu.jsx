@@ -10,7 +10,7 @@ import {
   Archive,
   InformationCircle,
 } from '@styled-icons/heroicons-outline'
-import { ContactSupport } from '@styled-icons/material-outlined'
+import { ContactSupport, Explore } from '@styled-icons/material-outlined'
 import { useSelector } from 'react-redux'
 import styled from 'styled-components/macro'
 
@@ -39,8 +39,7 @@ const Menu = () => {
       <MenuItem
         title="Recommender"
         aria-label="Recommender"
-        className="menu-recommender"
-        icon={AcademicCap}
+        icon={Explore}
         iconSize={iconSize}
         to="/recommender"
       />
