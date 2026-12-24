@@ -10,7 +10,6 @@ import uploadIcon from 'assets/svgs/cloud-upload-white.svg'
 import { toast } from 'components/shared'
 import { API } from 'config/api'
 import { coursePageUrl } from 'helpers'
-import { useLocalStorage } from 'hooks'
 import { selectSemesters } from 'store/courseSlice'
 import { selectUserProfile } from 'store/userSlice'
 
@@ -415,15 +414,7 @@ const HomeContainer = () => {
   const profile = useSelector(selectUserProfile)
   const [loadingg, setLoadingg] = useState(false) // No longer needed for course fetching
   const welcomeHeading = useRef(null)
-  const [dismissedAnnouncements, setDismissedAnnouncements] = useLocalStorage(
-    'resobin.home.recommenderAnnouncement', {}
-  )
-  const studentKey = profile?.rollNo?.trim().toLowerCase()
-  const showAnnouncement = studentKey && !dismissedAnnouncements?.[studentKey]
-  const dismissAnnouncement = () => setDismissedAnnouncements((previous) => ({
-    ...previous,
-    [studentKey]: true,
-  }))
+  const [announcementDismissed, setAnnouncementDismissed] = useState(false)
 
   return (
     <Container>
@@ -438,7 +429,7 @@ const HomeContainer = () => {
           <SearchBar loading={loadingg} setLoading={setLoadingg} />
         </HeaderRow>
 
-        {showAnnouncement && (
+        {!announcementDismissed && (
           <RecommenderAnnouncement aria-labelledby="recommender-announcement-heading">
             <AnnouncementIcon><AcademicCap size={23} aria-hidden="true" /></AnnouncementIcon>
             <AnnouncementCopy>
@@ -446,14 +437,14 @@ const HomeContainer = () => {
               <h2 id="recommender-announcement-heading">Find courses that fit your timetable</h2>
               <p>Browse by interest or department, compare past grades, and preview courses before adding them to your plan.</p>
             </AnnouncementCopy>
-            <AnnouncementLink to="/recommender" onClick={dismissAnnouncement}>
+            <AnnouncementLink to="/recommender">
               Try Recommender <ArrowRight size={16} aria-hidden="true" />
             </AnnouncementLink>
             <AnnouncementDismiss
               type="button"
               aria-label="Dismiss Recommender announcement"
               onClick={() => {
-                dismissAnnouncement()
+                setAnnouncementDismissed(true)
                 welcomeHeading.current?.focus()
               }}
             >
