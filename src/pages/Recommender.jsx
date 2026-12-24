@@ -189,10 +189,16 @@ const DraftCourseSearch = ({ term, slotMap, draft, disabled, courseStatus, onAdd
             {course.code} <span aria-hidden="true">×</span>
           </button>
         ))}
-        <input id="rec-draft-course-query" ref={input} type="search" aria-label="Course code or title" placeholder="Search courses"
+        <input ref={input} type="search" aria-label="Course code or title" placeholder="Search courses"
           disabled={disabled} value={search} onFocus={() => setFocused(true)}
           onChange={(event) => { setFocused(true); setSearch(event.target.value) }}
-          onKeyDown={(event) => { if (event.key === 'Escape') setFocused(false) }} />
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && showResults) {
+              event.preventDefault()
+              event.stopPropagation()
+              setFocused(false)
+            }
+          }} />
       </div>
       {showResults && <div className="rec-draft-popover">
         {message && <p role="status">{message}</p>}
@@ -775,6 +781,10 @@ const Recommender = () => {
   const timetableWarning = warning && (
     <p className="rec-warning rec-timetable-warning" role={warning.isClash ? undefined : 'alert'}>{warning.text}</p>
   )
+  const draftCourseSearch = meta?.semester && (
+    <DraftCourseSearch term={meta.semester} slotMap={slotMap} draft={draft}
+      disabled={!timetableReady || saving} courseStatus={courseStatus} onAdd={addPreview} onRemove={removeDraftCourse} />
+  )
 
   return (
     <ThemeProvider theme={themes.dark}>
@@ -882,8 +892,7 @@ const Recommender = () => {
             </section>
             <aside className="rec-preview" id="recommender-preview" aria-label="Timetable preview">
               <div className="rec-preview-header">
-                {meta?.semester && <DraftCourseSearch term={meta.semester} slotMap={slotMap} draft={draft}
-                  disabled={!timetableReady || saving} courseStatus={courseStatus} onAdd={addPreview} onRemove={removeDraftCourse} />}
+                {draftCourseSearch}
                 <button type="button" className="rec-control rec-expand" aria-haspopup="dialog" onClick={() => setPreviewExpanded(true)}>
                   <ArrowsExpand size="13" aria-hidden="true" /> Expand timetable
                 </button>
@@ -972,6 +981,7 @@ const Recommender = () => {
           centered destroyOnClose footer={null} width="min(68rem, calc(100vw - 1.5rem))"
           wrapClassName="rec-dialog rec-zoom"
           maskStyle={{ backgroundColor: 'rgb(13 10 22 / 70%)' }}>
+          {draftCourseSearch && <div className="rec-preview-header">{draftCourseSearch}</div>}
           {previewExpanded && timetableWarning}
           <PreviewGrid entries={entries} colors={courseColors} onDrop={dropCourse} />
         </Modal>

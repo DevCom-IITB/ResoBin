@@ -1,9 +1,12 @@
-.recommender {
+.recommender, .rec-zoom {
   --rec-shell: #1b1728;
   --rec-card: #2b273b;
   --rec-accent: #7c6cff;
   --rec-muted: #d6c9f8;
   --rec-border: #514963;
+}
+
+.recommender {
   min-height: calc(100vh - 3rem);
   margin-inline: -0.75rem;
   padding: 0 1rem 0.75rem;
@@ -56,9 +59,9 @@
 .rec-hero-copy { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; }
 .rec-hero h1 { margin: 0; color: #fff; font-size: clamp(1.3rem, 1.55vw, 1.85rem); font-weight: 600; }
 .rec-hero p { margin: 0.1rem 0 0; color: var(--rec-muted); font-size: clamp(0.78rem, 0.97vw, 1.17rem); }
-.recommender button { cursor: pointer; font: inherit; }
-.recommender button:focus-visible, .recommender a:focus-visible { outline: 2px solid #e7dcff; outline-offset: 2px; }
-.recommender button:disabled { cursor: default; opacity: 0.55; }
+.recommender button, .rec-zoom .rec-draft-search button { cursor: pointer; font: inherit; }
+.recommender button:focus-visible, .recommender a:focus-visible, .rec-zoom .rec-draft-search button:focus-visible { outline: 2px solid #e7dcff; outline-offset: 2px; }
+.recommender button:disabled, .rec-zoom .rec-draft-search button:disabled { cursor: default; opacity: 0.55; }
 .rec-help { flex: none; padding: 0.42rem 0.8rem; border: 0; border-radius: 0.65rem; color: #19142d; background: var(--rec-muted); font-weight: 600 !important; }
 
 .rec-content { display: grid; grid-template-columns: minmax(0, 2.05fr) minmax(290px, 1fr); gap: clamp(1rem, 1.7vw, 2rem); margin-top: 1.05rem; }
@@ -242,7 +245,7 @@
 .rec-half-filter input { width: 1rem; height: 1rem; margin: 0; accent-color: #998aff; color-scheme: dark; }
 .rec-zoom .ant-modal-header { padding: 0.9rem 3rem; text-align: center; }
 .rec-zoom .ant-modal-body { padding: clamp(0.5rem, 1.5vw, 1rem); }
-.rec-zoom .rec-calendar { --timetable-slot-height: 5px; max-height: min(calc(100dvh - 8rem), 46rem); }
+.rec-zoom .rec-calendar { --timetable-slot-height: 5px; max-height: min(calc(100dvh - 11rem), 46rem); }
 .rec-zoom .rec-calendar [data-timetable-layout] { min-width: 32rem; }
 .rec-zoom .rec-calendar [data-timetable-column], .rec-zoom .rec-calendar [data-timetable-time] { font-size: 0.74rem; }
 .rec-zoom .rec-calendar .rec-calendar-block { padding: 0.35rem 0.45rem; font-size: 0.8rem; }
