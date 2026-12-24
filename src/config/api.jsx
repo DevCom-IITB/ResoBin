@@ -231,7 +231,7 @@ export const API = {
       '/layer3/recommend-course-post/',
       {
         roll_no: rollNo,
-        top_n: 10,
+        top_n: 50,
         ...(department ? { department } : { interests, group_by_interest: true }),
       }
     ),
