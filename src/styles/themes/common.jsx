@@ -1,6 +1,6 @@
 const globalConfig = {
   asideWidthRight: '16rem',
-  asideWidthLeft: '9rem',
+  asideWidthLeft: '11rem',
   headerHeight: '3rem',
 
   borderRadius: '0.5rem',

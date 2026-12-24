@@ -39,7 +39,6 @@ const Menu = () => {
       <MenuItem
         title="Recommender"
         aria-label="Recommender"
-        className="menu-recommender"
         icon={Explore}
         iconSize={iconSize}
         to="/recommender"

@@ -60,20 +60,6 @@ const StyledNavLink = styled(NavLink)`
       background: ${({ theme }) => theme.headerNumber};
       border-left: 3px solid ${({ theme }) => theme.activeMenu};
     }
-
-    &.menu-recommender {
-      padding-inline: 0.42rem 0.28rem;
-
-      > div { flex: 0 0 1.75rem; }
-      h4 {
-        width: auto;
-        min-width: 0;
-        flex: 1;
-        overflow: visible;
-        font-size: 0.8125rem;
-        letter-spacing: 0;
-      }
-    }
   }
 `
 
@@ -82,9 +68,9 @@ const IconContainer = styled.div`
 
   @media ${device.min.md} {
     display: flex;
+    flex: 0 0 2.25rem;
     align-items: center;
     justify-content: center;
-    width: 2.25rem;
   }
 `
 
@@ -92,9 +78,9 @@ const Title = styled.h4`
   display: none;
 
   @media ${device.min.md} {
-    display: flex;
-    align-items: center;
-    width: 70%;
+    display: block;
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
     font-weight: 400;
     font-size: 0.875rem;
