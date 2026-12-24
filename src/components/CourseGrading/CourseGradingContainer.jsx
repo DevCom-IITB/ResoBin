@@ -35,7 +35,8 @@ function displayableGrades(gradingData) {
   })
 }
 
-const CourseGradingContainer = ({ courseCode, showHeading = true } = {}) => {
+// defaultTerm: optional "year/semester" (e.g. "2024/2" for Spring 2025) to select first when it has data.
+const CourseGradingContainer = ({ courseCode, showHeading = true, defaultTerm } = {}) => {
   const { code: routeCode } = useParams()
   const theme = useTheme()
   const code = courseCode || routeCode
@@ -84,16 +85,18 @@ const CourseGradingContainer = ({ courseCode, showHeading = true } = {}) => {
         }))
         .filter((term) => term.divisions.length)
 
+      const terms = [previous, ...older]
+      const preferred = defaultTerm && terms.find((term) => term.value === defaultTerm && term.divisions.length)
       setResult({
         code,
-        terms: [previous, ...older],
-        selected: previous,
+        terms,
+        selected: preferred || previous,
         error: stats.status === 'rejected' ? 'Could not load grading data.' : null,
       })
     }
     fetchData()
     return () => { active = false }
-  }, [code])
+  }, [code, defaultTerm])
 
   if (!result || result.code !== code) return <LoaderAnimation />
 
