@@ -244,7 +244,8 @@
 .rec-dialog .ant-btn-dangerous.ant-btn-primary { border-color: #a54865; background: #a54865; }
 .rec-dialog .ant-btn-dangerous.ant-btn-primary:not([disabled]):hover { background: #b65171; }
 .rec-filter-fields { display: grid; gap: 1rem; }
-.rec-credit-field { display: grid; gap: 0.45rem; font-weight: 600; }
+.rec-credit-field, .rec-slot-field { display: grid; gap: 0.45rem; font-weight: 600; }
+.rec-slot-field .rec-select { width: 100%; max-width: none; font-weight: 400; }
 .rec-credit-field input { width: 100%; min-height: 2.4rem; padding: 0.4rem 0.75rem; border: 1px solid #5f517c; border-radius: 0.6rem; background: #2b253a; color: #f6efff; font: inherit; font-weight: 400; }
 .rec-credit-field input::placeholder { color: #b3a5cc; }
 .rec-credit-field input:focus-visible, .rec-half-filter input:focus-visible { outline: 2px solid #ad9bf0; outline-offset: 2px; }

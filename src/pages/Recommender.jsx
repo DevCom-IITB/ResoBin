@@ -828,7 +828,7 @@ const Recommender = () => {
   )
   const filterButton = (
     <button type="button" className="rec-control" onClick={() => setFilterOpen(true)}>
-      <img src={filterIcon} alt="" /> Filter{(maxCredits || halfOnly) && ' •'}
+      <img src={filterIcon} alt="" /> Filter{(maxCredits || halfOnly || slotFilter) && ' •'}
     </button>
   )
   const draftLink = <a className="rec-control rec-draft-link" href="#recommender-preview">draft timetable</a>
@@ -893,10 +893,6 @@ const Recommender = () => {
                   placeholder="department" allowClear value={department} onClear={() => setDepartment(undefined)}
                   onSelect={(value) => setDepartment(value === department ? undefined : value)}
                   options={optionList(allCourses.map((course) => course.department))} />}
-                <Select {...toolbarSelect} className="rec-select" aria-label="Slot"
-                  placeholder="slot" allowClear value={slotFilter} onClear={() => setSlotFilter(undefined)}
-                  onSelect={(value) => setSlotFilter(value === slotFilter ? undefined : value)}
-                  options={slotOptions(allCourses)} />
                 {!departmentMode && interests.length > 0 && <Select {...topicSelect} className="rec-select rec-topic-select rec-interests"
                   allowClear aria-label="Interests" placeholder="Interests"
                   options={optionList(meta?.interests || [])} value={interests} onChange={saveInterests} />}
@@ -1057,6 +1053,13 @@ const Recommender = () => {
               <input id="rec-filter-half" type="checkbox" checked={halfOnly} onChange={(event) => setHalfOnly(event.target.checked)} />
               Half-semester courses only
             </label>
+            <div className="rec-slot-field">
+              <span id="rec-filter-slot-label">Slot</span>
+              <Select {...toolbarSelect} id="rec-filter-slot" className="rec-select"
+                aria-labelledby="rec-filter-slot-label"
+                placeholder="Any slot" allowClear value={slotFilter} onChange={setSlotFilter}
+                options={slotOptions(allCourses)} />
+            </div>
           </div>
         </Modal>
         <Modal title={`${gradeCode || ''} grade stats`} visible={Boolean(gradeCode)} onCancel={() => setGradeCode(null)}
