@@ -68,7 +68,6 @@
 .rec-toolbar, .rec-toolbar-priority { display: flex; align-items: center; flex-wrap: wrap; gap: 0.48rem; }
 .rec-mobile-actions { display: none; }
 .rec-toolbar-priority { margin-left: auto; }
-.rec-toolbar-priority > img { width: 0.85rem; }
 .rec-control, .rec-select .ant-select-selector {
   padding: 0.19rem 0.6rem;
   border: 1px solid #3d364d !important;

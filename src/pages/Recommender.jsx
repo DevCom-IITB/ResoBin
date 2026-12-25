@@ -16,7 +16,6 @@ import nextIcon from 'assets/svgs/recommender-next.svg'
 import personIcon from 'assets/svgs/recommender-person.svg'
 import removeIcon from 'assets/svgs/recommender-remove.svg'
 import slotIcon from 'assets/svgs/recommender-slot.svg'
-import sortIcon from 'assets/svgs/recommender-sort.svg'
 import { CourseGradingContainer } from 'components/CourseGrading'
 import { LoaderAnimation, PageContainer } from 'components/shared'
 import TimetableLayout from 'components/Timetable/TimetableLayout'
@@ -897,7 +896,6 @@ const Recommender = () => {
                   allowClear aria-label="Interests" placeholder="Interests"
                   options={optionList(meta?.interests || [])} value={interests} onChange={saveInterests} />}
                 <div className="rec-toolbar-priority">
-                  <img src={sortIcon} alt="" />
                   <Select {...toolbarSelect} className="rec-select" aria-label="Sort courses"
                     value={sort} onChange={setSort} options={[
                       { value: 'best', label: 'Sort by: Best Match' },
