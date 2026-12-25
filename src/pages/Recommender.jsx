@@ -1066,8 +1066,8 @@ const Recommender = () => {
               <span id="rec-filter-slot-label">Slot</span>
               <Select {...toolbarSelect} id="rec-filter-slot" className="rec-select"
                 aria-labelledby="rec-filter-slot-label"
-                placeholder="Any slot" allowClear value={slotFilter} onChange={setSlotFilter}
-                options={slotOptions(allCourses)} />
+                allowClear={Boolean(slotFilter)} value={slotFilter ?? ''} onChange={(value) => setSlotFilter(value || undefined)}
+                options={[{ value: '', label: 'Any slot' }, ...slotOptions(allCourses)]} />
             </div>
           </div>
         </Modal>
