@@ -98,7 +98,8 @@
 .rec-filter-options.ant-select-dropdown { max-width: min(23rem, calc(100vw - 1rem)); }
 .rec-filter-options .ant-select-item-option-content { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
 
-.rec-interest-prompt { display: grid; justify-items: start; gap: 0.65rem; margin-top: 1rem; padding: 1rem; border: 1px solid var(--rec-border); border-radius: 0.8rem; background: var(--rec-card); }
+.rec-interest-prompt { display: grid; justify-items: start; gap: 0.65rem; padding: 1rem; border: 1px solid var(--rec-border); border-radius: 0.8rem; background: var(--rec-card); }
+.rec-interest-prompt + .rec-toolbar { margin-top: 0.6rem; }
 .rec-interest-prompt h2, .rec-interest-prompt p { margin: 0; }
 .rec-interest-prompt h2 { font-size: 1.15rem; }
 .rec-interest-prompt p { color: var(--rec-muted); font-size: 0.8rem; }
@@ -263,7 +264,10 @@
 .rec-event-details { display: grid; gap: 0.2rem; max-width: min(16rem, 80vw); }
 .rec-event-details span { color: #d6c9f8; }
 .rec-warning { margin: 0.65rem 0; padding: 0.45rem 0.65rem; border: 1px solid #a96c46; border-radius: 0.35rem; background: #39262b; color: #ffdfb9; font-size: 0.8rem; }
-.rec-timetable-warning { margin: 0 0 0.6rem; }
+.rec-timetable-warning { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin: 0 0 0.6rem; }
+.rec-warning-dismiss { display: grid; flex: none; width: 1.65rem; height: 1.65rem; padding: 0; place-items: center; border: 0; border-radius: 0.3rem; background: transparent; color: inherit; cursor: pointer; }
+.rec-warning-dismiss:hover { background: #ffdfb926; }
+.rec-warning-dismiss:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 .rec-clash-toast.ant-notification-notice { width: min(22rem, calc(100vw - 3rem)); border: 1px solid #a96c46; border-radius: 0.75rem; background: #2b2234; color: #ffd9b2; box-shadow: 0 0.7rem 1.6rem #0d0a16a8; }
 .rec-clash-toast .ant-notification-notice-message, .rec-clash-toast .ant-notification-notice-close { color: #fff1e4; }
 .rec-clash-toast .ant-notification-notice-description { color: #ffd9b2; }

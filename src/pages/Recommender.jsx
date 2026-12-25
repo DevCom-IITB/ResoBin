@@ -1,4 +1,4 @@
-import { ArrowsExpand, ExternalLink, Search } from '@styled-icons/heroicons-outline'
+import { ArrowsExpand, ExternalLink, Search, X } from '@styled-icons/heroicons-outline'
 import { Modal, notification, Select, Tooltip } from 'antd'
 import { readableColor } from 'polished'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -816,7 +816,11 @@ const Recommender = () => {
   }
 
   const timetableWarning = warning && (
-    <p className="rec-warning rec-timetable-warning" role={warning.isClash ? undefined : 'alert'}>{warning.text}</p>
+    <div className="rec-warning rec-timetable-warning">
+      <span role={warning.isClash ? undefined : 'alert'}>{warning.text}</span>
+      {warning.isClash && <button type="button" className="rec-warning-dismiss" aria-label="Dismiss slot clash warning"
+        onClick={() => setWarning(null)}><X size="15" aria-hidden="true" /></button>}
+    </div>
   )
   const draftCourseSearch = meta?.semester && (
     <DraftCourseSearch term={meta.semester} slotMap={slotMap} draft={draft}
@@ -836,36 +840,6 @@ const Recommender = () => {
           </header>
           <div className="rec-content">
             <section aria-label="Recommended courses">
-              <div className="rec-toolbar">
-                <button type="button" className="rec-control" onClick={() => setFilterOpen(true)}>
-                  <img src={filterIcon} alt="" /> Filter{(maxCredits || halfOnly) && ' •'}
-                </button>
-                <Select {...toolbarSelect} className="rec-select" aria-label="Course tag"
-                  placeholder="course tag" allowClear value={tag} onClear={() => setTag(undefined)}
-                  onSelect={(value) => setTag(value === tag ? undefined : value)}
-                  options={optionList(allCourses.map((course) => course.category))} />
-                {!departmentMode && <Select {...toolbarSelect} className="rec-select" aria-label="Department"
-                  placeholder="department" allowClear value={department} onClear={() => setDepartment(undefined)}
-                  onSelect={(value) => setDepartment(value === department ? undefined : value)}
-                  options={optionList(allCourses.map((course) => course.department))} />}
-                <Select {...toolbarSelect} className="rec-select" aria-label="Slot"
-                  placeholder="slot" allowClear value={slotFilter} onClear={() => setSlotFilter(undefined)}
-                  onSelect={(value) => setSlotFilter(value === slotFilter ? undefined : value)}
-                  options={slotOptions(allCourses)} />
-                {!departmentMode && interests.length > 0 && <Select {...topicSelect} className="rec-select rec-topic-select rec-interests"
-                  allowClear aria-label="Interests" placeholder="Interests"
-                  options={optionList(meta?.interests || [])} value={interests} onChange={saveInterests} />}
-                <div className="rec-toolbar-priority">
-                  <img src={sortIcon} alt="" />
-                  <Select {...toolbarSelect} className="rec-select" aria-label="Sort courses"
-                    value={sort} onChange={setSort} options={[
-                      { value: 'best', label: 'Sort by: Best Match' },
-                      { value: 'grade', label: 'Highest average grade' },
-                      { value: 'short', label: 'Least time in class' },
-                    ]} />
-                  <a className="rec-control rec-draft-link" href="#recommender-preview">draft timetable</a>
-                </div>
-              </div>
               {meta && rollNo && (
                 <section className="rec-interest-prompt" aria-labelledby="rec-interest-heading">
                   <div className="rec-discovery-header">
@@ -899,6 +873,36 @@ const Recommender = () => {
                   )}
                 </section>
               )}
+              <div className="rec-toolbar">
+                <button type="button" className="rec-control" onClick={() => setFilterOpen(true)}>
+                  <img src={filterIcon} alt="" /> Filter{(maxCredits || halfOnly) && ' •'}
+                </button>
+                <Select {...toolbarSelect} className="rec-select" aria-label="Course tag"
+                  placeholder="course tag" allowClear value={tag} onClear={() => setTag(undefined)}
+                  onSelect={(value) => setTag(value === tag ? undefined : value)}
+                  options={optionList(allCourses.map((course) => course.category))} />
+                {!departmentMode && <Select {...toolbarSelect} className="rec-select" aria-label="Department"
+                  placeholder="department" allowClear value={department} onClear={() => setDepartment(undefined)}
+                  onSelect={(value) => setDepartment(value === department ? undefined : value)}
+                  options={optionList(allCourses.map((course) => course.department))} />}
+                <Select {...toolbarSelect} className="rec-select" aria-label="Slot"
+                  placeholder="slot" allowClear value={slotFilter} onClear={() => setSlotFilter(undefined)}
+                  onSelect={(value) => setSlotFilter(value === slotFilter ? undefined : value)}
+                  options={slotOptions(allCourses)} />
+                {!departmentMode && interests.length > 0 && <Select {...topicSelect} className="rec-select rec-topic-select rec-interests"
+                  allowClear aria-label="Interests" placeholder="Interests"
+                  options={optionList(meta?.interests || [])} value={interests} onChange={saveInterests} />}
+                <div className="rec-toolbar-priority">
+                  <img src={sortIcon} alt="" />
+                  <Select {...toolbarSelect} className="rec-select" aria-label="Sort courses"
+                    value={sort} onChange={setSort} options={[
+                      { value: 'best', label: 'Sort by: Best Match' },
+                      { value: 'grade', label: 'Highest average grade' },
+                      { value: 'short', label: 'Least time in class' },
+                    ]} />
+                  <a className="rec-control rec-draft-link" href="#recommender-preview">draft timetable</a>
+                </div>
+              </div>
               {loading && <LoaderAnimation />}
               {error && <p className="rec-warning" role="alert">{error}</p>}
               {!loading && !error && orderedGroups.map((group) => {
