@@ -284,6 +284,7 @@
 @media (max-width: 800px) {
   .rec-content { grid-template-columns: minmax(0, 1fr); }
   .rec-hero::before { top: 30%; width: max(66.5%, 230px); }
+  .rec-toolbar { position: sticky; top: 3rem; z-index: 8; padding-block: 0.4rem; background: var(--rec-shell); }
   .rec-preview { position: static; grid-row: 2; }
 }
 
