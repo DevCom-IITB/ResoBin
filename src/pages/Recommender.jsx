@@ -1,6 +1,6 @@
-import { ArrowsExpand, ExternalLink, Search } from '@styled-icons/heroicons-outline'
+import { ArrowsExpand, ChevronLeft, ExternalLink, Search, X } from '@styled-icons/heroicons-outline'
 import { Modal, notification, Select, Tooltip } from 'antd'
-import { readableColor } from 'polished'
+import { desaturate, mix, readableColor } from 'polished'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { useDispatch, useSelector } from 'react-redux'
@@ -16,7 +16,6 @@ import nextIcon from 'assets/svgs/recommender-next.svg'
 import personIcon from 'assets/svgs/recommender-person.svg'
 import removeIcon from 'assets/svgs/recommender-remove.svg'
 import slotIcon from 'assets/svgs/recommender-slot.svg'
-import sortIcon from 'assets/svgs/recommender-sort.svg'
 import { CourseGradingContainer } from 'components/CourseGrading'
 import { LoaderAnimation, PageContainer } from 'components/shared'
 import TimetableLayout from 'components/Timetable/TimetableLayout'
@@ -313,6 +312,10 @@ function blocksInColumn(events) {
   return blocks
 }
 
+const previewCourseColor = (entry, colors) => entry.draft && !entry.coreDraft
+  ? mix(0.42, '#615a6e', desaturate(0.55, colors.get(entry.code) ?? '#a89bb9'))
+  : '#625f69'
+
 const PreviewGrid = ({ entries, colors, onDrop }) => {
   const all = entries.flatMap((entry) => entry.slots)
   const start = Math.floor(Math.min(480, ...all.map((s) => minuteOfDay(s.startTime))) / 60) * 60
@@ -343,7 +346,8 @@ const PreviewGrid = ({ entries, colors, onDrop }) => {
           const isTutorial = entry.tutorialSlots?.includes(slot.slot)
           const session = isTutorial ? 'Tutorial' : 'Class'
           const venue = isTutorial ? '' : entry.venue
-          const color = colors.get(entry.code)
+          const manualDraft = entry.draft && !entry.coreDraft
+          const color = previewCourseColor(entry, colors)
 
           return (
             <Tooltip key={`${entry.id}-${slot.slot}`} trigger={['hover', 'focus']} placement="top" mouseEnterDelay={0.35}
@@ -356,11 +360,11 @@ const PreviewGrid = ({ entries, colors, onDrop }) => {
                 </div>
               )}>
               <Link to={`/courses/${encodeURIComponent(entry.code)}`}
-                className={`rec-calendar-block${entry.draft ? ' rec-calendar-draft' : ''}`}
+                className={`rec-calendar-block${manualDraft ? ' rec-calendar-draft' : ''}`}
                 aria-label={`${entry.draft ? 'Draft ' : ''}${entry.code}, ${day}, ${startTime} to ${endTime}. Open course details`}
                 style={{ gridColumn: column, gridRow: `time-${from} / time-${to}`,
                   width: `${100 / lanes}%`, marginLeft: `${100 * lane / lanes}%`,
-                  background: makeGradient(color), color: readableColor(color) }}>
+                  background: manualDraft ? makeGradient(color) : color, color: readableColor(color) }}>
                 <strong>{entry.code}</strong>
                 <span>{startTime}{venue && ` · ${venue}`}</span>
               </Link>
@@ -625,10 +629,12 @@ const Recommender = () => {
     slots: [...new Set(slotNames(entry))].map((name) => slotMap.get(name)).filter(Boolean),
   })), [saved, slotMap])
   const allCourses = useMemo(() => groups.flatMap((group) => group.courses), [groups])
-  const draftEntries = useMemo(() => draft.map(({ course, division }) => ({
+  const core = meta?.core
+  const draftEntries = useMemo(() => draft.map(({ course, division, source }) => ({
     ...course, id: division.timetableId, slots: division.slots, venue: division.venue,
     professor: division.professor, division: division.division, draft: true,
-  })), [draft])
+    coreDraft: source === 'core' || (!source && core?.courses.some(({ code }) => code === course.code)),
+  })), [draft, core])
   const entries = useMemo(() => [...savedEntries, ...draftEntries], [savedEntries, draftEntries])
   const courseColors = useTimetableColors(savedEntries.map(({ code }) => code), draftEntries.map(({ code }) => code))
   const orderedGroups = departmentMode ? groups : interests.map((interest) =>
@@ -655,11 +661,10 @@ const Recommender = () => {
       return false
     }
     setWarning(null)
-    setDraft((items) => [...items, { course, division }])
+    setDraft((items) => [...items, { course, division, source: 'manual' }])
     return true
   }, [timetableReady, saving, entries, saved, slotMap, slotFilter, setDraft, reportSlotClash])
 
-  const core = meta?.core
   const missingCore = useMemo(() => (core?.courses ?? []).filter((course) =>
     !entries.some((entry) => entry.code === course.code)), [core, entries])
 
@@ -678,7 +683,7 @@ const Recommender = () => {
         return
       }
       busy.push({ code: course.code, slots: division.slots })
-      added.push({ course, division })
+      added.push({ course, division, source: 'core' })
     })
     if (added.length) {
       setDraft((items) => [...items, ...added.filter(({ course }) => !items.some((item) => item.course.code === course.code))])
@@ -816,13 +821,16 @@ const Recommender = () => {
   }
 
   const timetableWarning = warning && (
-    <p className="rec-warning rec-timetable-warning" role={warning.isClash ? undefined : 'alert'}>{warning.text}</p>
+    <div className="rec-warning rec-timetable-warning">
+      <span role={warning.isClash ? undefined : 'alert'}>{warning.text}</span>
+      {warning.isClash && <button type="button" className="rec-warning-dismiss" aria-label="Dismiss slot clash warning"
+        onClick={() => setWarning(null)}><X size="15" aria-hidden="true" /></button>}
+    </div>
   )
   const draftCourseSearch = meta?.semester && (
     <DraftCourseSearch term={meta.semester} slotMap={slotMap} draft={draft}
       disabled={!timetableReady || saving} courseStatus={courseStatus} onAdd={addPreview} onRemove={removeDraftCourse} />
   )
-
   return (
     <ThemeProvider theme={themes.dark}>
       <PageContainer disable={['aside', 'footer']}>
@@ -835,37 +843,7 @@ const Recommender = () => {
             </div>
           </header>
           <div className="rec-content">
-            <section aria-label="Recommended courses">
-              <div className="rec-toolbar">
-                <button type="button" className="rec-control" onClick={() => setFilterOpen(true)}>
-                  <img src={filterIcon} alt="" /> Filter{(maxCredits || halfOnly) && ' •'}
-                </button>
-                <Select {...toolbarSelect} className="rec-select" aria-label="Course tag"
-                  placeholder="course tag" allowClear value={tag} onClear={() => setTag(undefined)}
-                  onSelect={(value) => setTag(value === tag ? undefined : value)}
-                  options={optionList(allCourses.map((course) => course.category))} />
-                {!departmentMode && <Select {...toolbarSelect} className="rec-select" aria-label="Department"
-                  placeholder="department" allowClear value={department} onClear={() => setDepartment(undefined)}
-                  onSelect={(value) => setDepartment(value === department ? undefined : value)}
-                  options={optionList(allCourses.map((course) => course.department))} />}
-                <Select {...toolbarSelect} className="rec-select" aria-label="Slot"
-                  placeholder="slot" allowClear value={slotFilter} onClear={() => setSlotFilter(undefined)}
-                  onSelect={(value) => setSlotFilter(value === slotFilter ? undefined : value)}
-                  options={slotOptions(allCourses)} />
-                {!departmentMode && interests.length > 0 && <Select {...topicSelect} className="rec-select rec-topic-select rec-interests"
-                  allowClear aria-label="Interests" placeholder="Interests"
-                  options={optionList(meta?.interests || [])} value={interests} onChange={saveInterests} />}
-                <div className="rec-toolbar-priority">
-                  <img src={sortIcon} alt="" />
-                  <Select {...toolbarSelect} className="rec-select" aria-label="Sort courses"
-                    value={sort} onChange={setSort} options={[
-                      { value: 'best', label: 'Sort by: Best Match' },
-                      { value: 'grade', label: 'Highest average grade' },
-                      { value: 'short', label: 'Least time in class' },
-                    ]} />
-                  <a className="rec-control rec-draft-link" href="#recommender-preview">draft timetable</a>
-                </div>
-              </div>
+            <section id="recommender-courses" aria-label="Recommended courses">
               {meta && rollNo && (
                 <section className="rec-interest-prompt" aria-labelledby="rec-interest-heading">
                   <div className="rec-discovery-header">
@@ -899,6 +877,31 @@ const Recommender = () => {
                   )}
                 </section>
               )}
+              <div className="rec-toolbar">
+                <button type="button" className="rec-control" onClick={() => setFilterOpen(true)}>
+                  <img src={filterIcon} alt="" /> Filter{(maxCredits || halfOnly || slotFilter) && ' •'}
+                </button>
+                <Select {...toolbarSelect} className="rec-select" aria-label="Course tag"
+                  placeholder="course tag" allowClear value={tag} onClear={() => setTag(undefined)}
+                  onSelect={(value) => setTag(value === tag ? undefined : value)}
+                  options={optionList(allCourses.map((course) => course.category))} />
+                {!departmentMode && <Select {...toolbarSelect} className="rec-select" aria-label="Department"
+                  placeholder="department" allowClear value={department} onClear={() => setDepartment(undefined)}
+                  onSelect={(value) => setDepartment(value === department ? undefined : value)}
+                  options={optionList(allCourses.map((course) => course.department))} />}
+                {!departmentMode && interests.length > 0 && <Select {...topicSelect} className="rec-select rec-topic-select rec-interests"
+                  allowClear aria-label="Interests" placeholder="Interests"
+                  options={optionList(meta?.interests || [])} value={interests} onChange={saveInterests} />}
+                <div className="rec-toolbar-priority">
+                  <Select {...toolbarSelect} className="rec-select" aria-label="Sort courses"
+                    value={sort} onChange={setSort} options={[
+                      { value: 'best', label: 'Sort by: Best Match' },
+                      { value: 'grade', label: 'Highest average grade' },
+                      { value: 'short', label: 'Least time in class' },
+                    ]} />
+                  <a className="rec-control rec-draft-link" href="#recommender-preview">draft timetable</a>
+                </div>
+              </div>
               {loading && <LoaderAnimation />}
               {error && <p className="rec-warning" role="alert">{error}</p>}
               {!loading && !error && orderedGroups.map((group) => {
@@ -928,16 +931,21 @@ const Recommender = () => {
               })}
             </section>
             <aside className="rec-preview" id="recommender-preview" aria-label="Timetable preview">
+              <a className="rec-control rec-mobile-back" href="#recommender-courses">
+                <ChevronLeft size="14" aria-hidden="true" /> Back to courses
+              </a>
               <div className="rec-preview-header">
                 {draftCourseSearch}
-                <button type="button" className="rec-control rec-expand" aria-haspopup="dialog" onClick={() => setPreviewExpanded(true)}>
-                  <ArrowsExpand size="13" aria-hidden="true" /> Expand timetable
-                </button>
-                {meta?.semester && (
-                  <Link className="rec-open-timetable" to="/timetable/week" aria-label="Open current semester in Timetable" title="Open in Timetable">
-                    <ExternalLink size="16" aria-hidden="true" />
-                  </Link>
-                )}
+                <div className="rec-preview-tools">
+                  <button type="button" className="rec-control rec-expand" aria-haspopup="dialog" onClick={() => setPreviewExpanded(true)}>
+                    <ArrowsExpand size="13" aria-hidden="true" /> Expand timetable
+                  </button>
+                  {meta?.semester && (
+                    <Link className="rec-open-timetable" to="/timetable/week" aria-label="Open current semester in Timetable" title="Open in Timetable">
+                      <ExternalLink size="16" aria-hidden="true" />
+                    </Link>
+                  )}
+                </div>
               </div>
               {entries.length > 0 && <div className="rec-preview-summary">
                 <CreditRing entries={entries} categoryFor={categoryFor} />
@@ -948,11 +956,11 @@ const Recommender = () => {
                     return (
                       <li key={entry.id}>
                         <span className="rec-planned-course">
-                          <i aria-hidden="true" style={{ background: courseColors.get(entry.code) }} />
+                          <i aria-hidden="true" style={{ background: creditColor(categoryFor(entry)) }} />
                           <strong>{entry.code}</strong>
                           <small className="rec-planned-credits">{entry.credits == null ? 'Credits unavailable' : `${entry.credits} cr`}</small>
                           {entry.division && entry.division !== 'Core' && <small>{entry.division}</small>}
-                          {entry.draft && <small className="rec-draft-tag">Draft</small>}
+                          {entry.draft && <small className="rec-draft-tag">{entry.coreDraft ? 'Core draft' : 'Draft'}</small>}
                         </span>
                         <select className="rec-credit-category" aria-label={`Planning category for ${entry.code}${entry.division ? ` ${entry.division}` : ''}`}
                           title="Credit category for this plan" value={assignments[entry.code] || ''}
@@ -1045,6 +1053,13 @@ const Recommender = () => {
               <input id="rec-filter-half" type="checkbox" checked={halfOnly} onChange={(event) => setHalfOnly(event.target.checked)} />
               Half-semester courses only
             </label>
+            <div className="rec-slot-field">
+              <span id="rec-filter-slot-label">Slot</span>
+              <Select {...toolbarSelect} id="rec-filter-slot" className="rec-select"
+                aria-labelledby="rec-filter-slot-label"
+                allowClear={Boolean(slotFilter)} value={slotFilter ?? ''} onChange={(value) => setSlotFilter(value || undefined)}
+                options={[{ value: '', label: 'Any slot' }, ...slotOptions(allCourses)]} />
+            </div>
           </div>
         </Modal>
         <Modal title={`${gradeCode || ''} grade stats`} visible={Boolean(gradeCode)} onCancel={() => setGradeCode(null)}
