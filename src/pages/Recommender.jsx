@@ -826,6 +826,12 @@ const Recommender = () => {
     <DraftCourseSearch term={meta.semester} slotMap={slotMap} draft={draft}
       disabled={!timetableReady || saving} courseStatus={courseStatus} onAdd={addPreview} onRemove={removeDraftCourse} />
   )
+  const filterButton = (
+    <button type="button" className="rec-control" onClick={() => setFilterOpen(true)}>
+      <img src={filterIcon} alt="" /> Filter{(maxCredits || halfOnly) && ' •'}
+    </button>
+  )
+  const draftLink = <a className="rec-control rec-draft-link" href="#recommender-preview">draft timetable</a>
 
   return (
     <ThemeProvider theme={themes.dark}>
@@ -873,10 +879,12 @@ const Recommender = () => {
                   )}
                 </section>
               )}
+              <div className="rec-mobile-actions" aria-label="Recommendation actions">
+                {filterButton}
+                {draftLink}
+              </div>
               <div className="rec-toolbar">
-                <button type="button" className="rec-control" onClick={() => setFilterOpen(true)}>
-                  <img src={filterIcon} alt="" /> Filter{(maxCredits || halfOnly) && ' •'}
-                </button>
+                {filterButton}
                 <Select {...toolbarSelect} className="rec-select" aria-label="Course tag"
                   placeholder="course tag" allowClear value={tag} onClear={() => setTag(undefined)}
                   onSelect={(value) => setTag(value === tag ? undefined : value)}
@@ -900,7 +908,7 @@ const Recommender = () => {
                       { value: 'grade', label: 'Highest average grade' },
                       { value: 'short', label: 'Least time in class' },
                     ]} />
-                  <a className="rec-control rec-draft-link" href="#recommender-preview">draft timetable</a>
+                  {draftLink}
                 </div>
               </div>
               {loading && <LoaderAnimation />}
