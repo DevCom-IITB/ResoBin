@@ -66,7 +66,7 @@
 
 .rec-content { display: grid; grid-template-columns: minmax(0, 2.05fr) minmax(290px, 1fr); gap: clamp(1rem, 1.7vw, 2rem); margin-top: 1.05rem; }
 .rec-toolbar, .rec-toolbar-priority { display: flex; align-items: center; flex-wrap: wrap; gap: 0.48rem; }
-.rec-mobile-actions { display: none; }
+.rec-mobile-actions, .rec-mobile-back.rec-control { display: none; }
 .rec-toolbar-priority { margin-left: auto; }
 .rec-control, .rec-select .ant-select-selector {
   padding: 0.19rem 0.6rem;
@@ -98,8 +98,7 @@
 .rec-filter-options.ant-select-dropdown { max-width: min(23rem, calc(100vw - 1rem)); }
 .rec-filter-options .ant-select-item-option-content { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
 
-.rec-interest-prompt { display: grid; justify-items: start; gap: 0.65rem; padding: 1rem; border: 1px solid var(--rec-border); border-radius: 0.8rem; background: var(--rec-card); }
-.rec-interest-prompt + .rec-toolbar { margin-top: 0.6rem; }
+.rec-interest-prompt { display: grid; justify-items: start; gap: 0.65rem; margin-bottom: 0.6rem; padding: 1rem; border: 1px solid var(--rec-border); border-radius: 0.8rem; background: var(--rec-card); }
 .rec-interest-prompt h2, .rec-interest-prompt p { margin: 0; }
 .rec-interest-prompt h2 { font-size: 1.15rem; }
 .rec-interest-prompt p { color: var(--rec-muted); font-size: 0.8rem; }
@@ -287,9 +286,10 @@
   .rec-content { grid-template-columns: minmax(0, 1fr); }
   .rec-hero::before { top: 30%; width: max(66.5%, 230px); }
   .rec-mobile-actions { position: sticky; top: 3rem; z-index: 8; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding-block: 0.4rem; background: var(--rec-shell); }
-  .rec-interest-prompt + .rec-mobile-actions { margin-top: 0.6rem; }
   .rec-mobile-actions + .rec-toolbar { margin-top: 0.2rem; }
   .rec-toolbar > .rec-control, .rec-toolbar-priority > .rec-draft-link { display: none; }
+  #recommender-courses { scroll-margin-top: 3rem; }
+  .rec-mobile-back.rec-control { display: inline-flex; margin-bottom: 0.55rem; }
   .rec-preview { position: static; grid-row: 2; }
 }
 

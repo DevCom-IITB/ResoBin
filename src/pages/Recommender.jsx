@@ -1,4 +1,4 @@
-import { ArrowsExpand, ExternalLink, Search, X } from '@styled-icons/heroicons-outline'
+import { ArrowsExpand, ChevronLeft, ExternalLink, Search, X } from '@styled-icons/heroicons-outline'
 import { Modal, notification, Select, Tooltip } from 'antd'
 import { readableColor } from 'polished'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -844,7 +844,7 @@ const Recommender = () => {
             </div>
           </header>
           <div className="rec-content">
-            <section aria-label="Recommended courses">
+            <section id="recommender-courses" aria-label="Recommended courses">
               {meta && rollNo && (
                 <section className="rec-interest-prompt" aria-labelledby="rec-interest-heading">
                   <div className="rec-discovery-header">
@@ -934,6 +934,9 @@ const Recommender = () => {
               })}
             </section>
             <aside className="rec-preview" id="recommender-preview" aria-label="Timetable preview">
+              <a className="rec-control rec-mobile-back" href="#recommender-courses">
+                <ChevronLeft size="14" aria-hidden="true" /> Back to courses
+              </a>
               <div className="rec-preview-header">
                 {draftCourseSearch}
                 <div className="rec-preview-tools">
