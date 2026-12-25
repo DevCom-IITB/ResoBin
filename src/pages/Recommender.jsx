@@ -965,7 +965,7 @@ const Recommender = () => {
                     return (
                       <li key={entry.id}>
                         <span className="rec-planned-course">
-                          <i aria-hidden="true" style={{ background: previewCourseColor(entry, courseColors) }} />
+                          <i aria-hidden="true" style={{ background: creditColor(categoryFor(entry)) }} />
                           <strong>{entry.code}</strong>
                           <small className="rec-planned-credits">{entry.credits == null ? 'Credits unavailable' : `${entry.credits} cr`}</small>
                           {entry.division && entry.division !== 'Core' && <small>{entry.division}</small>}
