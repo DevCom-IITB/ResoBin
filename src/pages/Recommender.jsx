@@ -374,9 +374,8 @@ const PreviewGrid = ({ entries, colors, onDrop }) => {
 
 const CONSENT_NOTES = { Required: 'Instructor consent required', Conditional: 'Instructor consent may be required' }
 
-const Prerequisites = ({ code, prerequisites }) => {
-  if (!prerequisites) return <span className="rec-prereqs rec-prereqs-none">No prereqs listed</span>
-  const { courses = [], instructorConsent, remarks = [] } = prerequisites
+const CourseRule = ({ code, rule, label, title }) => {
+  const { courses = [], instructorConsent, remarks = [] } = rule
   const consent = CONSENT_NOTES[instructorConsent]
   let summary = instructorConsent === 'Required' ? 'Instructor consent' : 'See notes'
   if (courses.length) summary = courses.join('; ')
@@ -384,14 +383,14 @@ const Prerequisites = ({ code, prerequisites }) => {
     <Tooltip trigger={['hover', 'focus', 'click']} placement="top" overlayClassName="rec-event-tooltip" destroyTooltipOnHide
       title={(
         <div className="rec-event-details">
-          <strong>{code} prerequisites</strong>
+          <strong>{code} {title}</strong>
           {courses.map((item) => <span key={item}>{item}</span>)}
           {consent && <span>{consent}</span>}
           {remarks.map((item) => <span key={item}>{item}</span>)}
         </div>
       )}>
-      <button type="button" className="rec-prereqs" aria-label={`${code} prerequisites: ${[...courses, consent, ...remarks].filter(Boolean).join('. ')}`}>
-        <span>Prereq</span>{summary}
+      <button type="button" className="rec-prereqs" aria-label={`${code} ${title}: ${[...courses, consent, ...remarks].filter(Boolean).join('. ')}`}>
+        <span>{label}</span>{summary}
       </button>
     </Tooltip>
   )
@@ -424,7 +423,9 @@ const CourseCard = ({ course, status, disabled, slot, onPreview, onGrades }) => 
           <button type="button" className="rec-grades" onClick={() => onGrades(course.code)}>
             <img alt="" src={gradeIcon} /> Grade stats
           </button>
-          <Prerequisites code={course.code} prerequisites={course.prerequisites} />
+          {course.prerequisites && <CourseRule code={course.code} rule={course.prerequisites} label="Prereq" title="prerequisites" />}
+          {course.equivalents && <CourseRule code={course.code} rule={course.equivalents} label="Equivalent course" title="equivalent courses" />}
+          {!course.prerequisites && !course.equivalents && <span className="rec-prereqs rec-prereqs-none">No prereqs listed</span>}
         </div>
         <button type="button" className={`rec-card-add${status === 'draft' ? ' rec-card-remove' : ''}`}
           disabled={status === 'saved' || disabled}
