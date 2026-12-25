@@ -1,6 +1,6 @@
 import { ArrowsExpand, ChevronLeft, ExternalLink, Search, X } from '@styled-icons/heroicons-outline'
 import { Modal, notification, Select, Tooltip } from 'antd'
-import { readableColor } from 'polished'
+import { desaturate, mix, readableColor } from 'polished'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Helmet } from 'react-helmet-async'
 import { useDispatch, useSelector } from 'react-redux'
@@ -312,6 +312,10 @@ function blocksInColumn(events) {
   return blocks
 }
 
+const previewCourseColor = (entry, colors) => entry.draft && !entry.coreDraft
+  ? mix(0.42, '#615a6e', desaturate(0.55, colors.get(entry.code) ?? '#a89bb9'))
+  : '#625f69'
+
 const PreviewGrid = ({ entries, colors, onDrop }) => {
   const all = entries.flatMap((entry) => entry.slots)
   const start = Math.floor(Math.min(480, ...all.map((s) => minuteOfDay(s.startTime))) / 60) * 60
@@ -342,7 +346,8 @@ const PreviewGrid = ({ entries, colors, onDrop }) => {
           const isTutorial = entry.tutorialSlots?.includes(slot.slot)
           const session = isTutorial ? 'Tutorial' : 'Class'
           const venue = isTutorial ? '' : entry.venue
-          const color = colors.get(entry.code)
+          const manualDraft = entry.draft && !entry.coreDraft
+          const color = previewCourseColor(entry, colors)
 
           return (
             <Tooltip key={`${entry.id}-${slot.slot}`} trigger={['hover', 'focus']} placement="top" mouseEnterDelay={0.35}
@@ -355,11 +360,11 @@ const PreviewGrid = ({ entries, colors, onDrop }) => {
                 </div>
               )}>
               <Link to={`/courses/${encodeURIComponent(entry.code)}`}
-                className={`rec-calendar-block${entry.draft ? ' rec-calendar-draft' : ''}`}
+                className={`rec-calendar-block${manualDraft ? ' rec-calendar-draft' : ''}`}
                 aria-label={`${entry.draft ? 'Draft ' : ''}${entry.code}, ${day}, ${startTime} to ${endTime}. Open course details`}
                 style={{ gridColumn: column, gridRow: `time-${from} / time-${to}`,
                   width: `${100 / lanes}%`, marginLeft: `${100 * lane / lanes}%`,
-                  background: makeGradient(color), color: readableColor(color) }}>
+                  background: manualDraft ? makeGradient(color) : color, color: readableColor(color) }}>
                 <strong>{entry.code}</strong>
                 <span>{startTime}{venue && ` · ${venue}`}</span>
               </Link>
@@ -624,10 +629,12 @@ const Recommender = () => {
     slots: [...new Set(slotNames(entry))].map((name) => slotMap.get(name)).filter(Boolean),
   })), [saved, slotMap])
   const allCourses = useMemo(() => groups.flatMap((group) => group.courses), [groups])
-  const draftEntries = useMemo(() => draft.map(({ course, division }) => ({
+  const core = meta?.core
+  const draftEntries = useMemo(() => draft.map(({ course, division, source }) => ({
     ...course, id: division.timetableId, slots: division.slots, venue: division.venue,
     professor: division.professor, division: division.division, draft: true,
-  })), [draft])
+    coreDraft: source === 'core' || (!source && core?.courses.some(({ code }) => code === course.code)),
+  })), [draft, core])
   const entries = useMemo(() => [...savedEntries, ...draftEntries], [savedEntries, draftEntries])
   const courseColors = useTimetableColors(savedEntries.map(({ code }) => code), draftEntries.map(({ code }) => code))
   const orderedGroups = departmentMode ? groups : interests.map((interest) =>
@@ -654,11 +661,10 @@ const Recommender = () => {
       return false
     }
     setWarning(null)
-    setDraft((items) => [...items, { course, division }])
+    setDraft((items) => [...items, { course, division, source: 'manual' }])
     return true
   }, [timetableReady, saving, entries, saved, slotMap, slotFilter, setDraft, reportSlotClash])
 
-  const core = meta?.core
   const missingCore = useMemo(() => (core?.courses ?? []).filter((course) =>
     !entries.some((entry) => entry.code === course.code)), [core, entries])
 
@@ -677,7 +683,7 @@ const Recommender = () => {
         return
       }
       busy.push({ code: course.code, slots: division.slots })
-      added.push({ course, division })
+      added.push({ course, division, source: 'core' })
     })
     if (added.length) {
       setDraft((items) => [...items, ...added.filter(({ course }) => !items.some((item) => item.course.code === course.code))])
@@ -959,11 +965,11 @@ const Recommender = () => {
                     return (
                       <li key={entry.id}>
                         <span className="rec-planned-course">
-                          <i aria-hidden="true" style={{ background: courseColors.get(entry.code) }} />
+                          <i aria-hidden="true" style={{ background: previewCourseColor(entry, courseColors) }} />
                           <strong>{entry.code}</strong>
                           <small className="rec-planned-credits">{entry.credits == null ? 'Credits unavailable' : `${entry.credits} cr`}</small>
                           {entry.division && entry.division !== 'Core' && <small>{entry.division}</small>}
-                          {entry.draft && <small className="rec-draft-tag">Draft</small>}
+                          {entry.draft && <small className="rec-draft-tag">{entry.coreDraft ? 'Core draft' : 'Draft'}</small>}
                         </span>
                         <select className="rec-credit-category" aria-label={`Planning category for ${entry.code}${entry.division ? ` ${entry.division}` : ''}`}
                           title="Credit category for this plan" value={assignments[entry.code] || ''}

@@ -221,12 +221,12 @@
 .rec-core > span { color: #f6efff; font-weight: 600; }
 .rec-core small { flex-basis: 100%; }
 .rec-core .rec-core-disclaimer { flex-basis: 100%; margin: 0; padding: 0.45rem 0.65rem; border: 1px solid #a96c46; border-radius: 0.35rem; background: #39262b; color: #ffdfb9; font-size: 0.8rem; }
-.rec-calendar { max-height: 29rem; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; border: 1px solid #514963; border-radius: 0.75rem; background: #201b2e; scrollbar-color: #645a79 #201b2e; }
+.rec-calendar { max-height: 29rem; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; border: 1px solid #514963; border-radius: 0.75rem; background: #26232d; scrollbar-color: #645a79 #26232d; }
 .rec-calendar:focus-visible { outline: 2px solid var(--rec-muted); outline-offset: 2px; }
 .rec-calendar [data-timetable-layout] { min-width: 24rem; }
 .rec-calendar [data-timetable-layout] > div { overflow: visible; }
 .rec-calendar [data-timetable-column] { position: sticky; top: 0; z-index: 4; background: #2b253a; }
-.rec-calendar .rec-calendar-block { z-index: 2; display: flex; flex-direction: column; justify-content: center; justify-self: start; min-width: 0; overflow: hidden; padding: 0.2rem 0.22rem; border: 1px solid #21182d80; border-radius: 0.42rem; text-align: left; text-decoration: none; font-size: 0.64rem; line-height: 1.1; cursor: pointer; }
+.rec-calendar .rec-calendar-block { z-index: 2; display: flex; flex-direction: column; justify-content: center; justify-self: start; min-width: 0; overflow: hidden; padding: 0.2rem 0.22rem; border: 0; border-radius: 0.42rem; text-align: left; text-decoration: none; font-size: 0.64rem; line-height: 1.1; cursor: pointer; }
 .rec-calendar-block strong, .rec-calendar-block span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rec-calendar-block span { margin-top: 0.12rem; font-size: 0.55rem; }
 .rec-calendar .rec-calendar-block:hover, .rec-calendar .rec-calendar-block:focus-visible { z-index: 3; outline: 2px solid #e7dcff; outline-offset: -2px; }
