@@ -938,14 +938,16 @@ const Recommender = () => {
             <aside className="rec-preview" id="recommender-preview" aria-label="Timetable preview">
               <div className="rec-preview-header">
                 {draftCourseSearch}
-                <button type="button" className="rec-control rec-expand" aria-haspopup="dialog" onClick={() => setPreviewExpanded(true)}>
-                  <ArrowsExpand size="13" aria-hidden="true" /> Expand timetable
-                </button>
-                {meta?.semester && (
-                  <Link className="rec-open-timetable" to="/timetable/week" aria-label="Open current semester in Timetable" title="Open in Timetable">
-                    <ExternalLink size="16" aria-hidden="true" />
-                  </Link>
-                )}
+                <div className="rec-preview-tools">
+                  <button type="button" className="rec-control rec-expand" aria-haspopup="dialog" onClick={() => setPreviewExpanded(true)}>
+                    <ArrowsExpand size="13" aria-hidden="true" /> Expand timetable
+                  </button>
+                  {meta?.semester && (
+                    <Link className="rec-open-timetable" to="/timetable/week" aria-label="Open current semester in Timetable" title="Open in Timetable">
+                      <ExternalLink size="16" aria-hidden="true" />
+                    </Link>
+                  )}
+                </div>
               </div>
               {entries.length > 0 && <div className="rec-preview-summary">
                 <CreditRing entries={entries} categoryFor={categoryFor} />

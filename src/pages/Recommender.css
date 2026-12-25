@@ -162,6 +162,7 @@
 .rec-preview-header { position: relative; z-index: 5; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.35rem; min-height: 2.15rem; margin-bottom: 0.55rem; color: var(--rec-muted); font-size: 0.72rem; }
 .rec-preview-header .rec-expand { gap: 0.45rem; min-height: 2rem; padding-inline: 0.8rem; border-color: #5f517c !important; border-radius: 1rem !important; background: #302842 !important; }
 .rec-preview-header .rec-expand:hover { border-color: var(--rec-accent) !important; background: #3b3054 !important; }
+.rec-preview-tools { display: flex; align-items: center; gap: 0.35rem; margin-inline-start: auto; }
 .rec-open-timetable { display: grid; width: 2rem; height: 2rem; place-items: center; border-radius: 0.65rem; color: inherit; }
 .rec-open-timetable:hover { background: #302842; color: #fff; }
 .rec-draft-search { flex: 1 1 8rem; min-width: 0; }
