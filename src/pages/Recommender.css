@@ -134,8 +134,10 @@
 .rec-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(0.65rem, 1.35vw, 1.75rem); }
 .rec-card { display: flex; flex-direction: column; overflow: hidden; min-width: 0; padding: clamp(0.75rem, 1.05vw, 1.25rem); border: 1px solid #3c3359; border-top-width: 2px; border-radius: 0.65rem; background: var(--rec-card); }
 .rec-card:hover, .rec-card-selected { border-color: var(--rec-accent); }
-.rec-card-main { display: flex; flex-direction: column; align-items: stretch; width: 100%; min-height: 8rem; cursor: grab; }
-.rec-card-main:active { cursor: grabbing; }
+.rec-card-main { display: flex; flex-direction: column; align-items: stretch; width: 100%; min-height: 8rem; color: inherit; text-decoration: none; }
+.rec-card-main:hover, .rec-card-main:focus-visible { color: inherit; text-decoration: none; }
+.rec-card-main:hover .rec-title { text-decoration: underline; }
+.rec-card-main:focus-visible { outline-offset: 2px; }
 .rec-card-actions { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: auto; padding-top: 0.3rem; }
 .rec-card-add { flex: none; padding: 0.22rem 0.7rem; border: 1px solid var(--rec-accent); border-radius: 0.4rem; color: #fff; background: var(--rec-accent); font-size: 0.7rem !important; font-weight: 600 !important; white-space: nowrap; }
 .rec-card-add:not(:disabled):hover { background: #8f81ff; }

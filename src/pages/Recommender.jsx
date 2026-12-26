@@ -21,6 +21,7 @@ import { LoaderAnimation, PageContainer } from 'components/shared'
 import TimetableLayout from 'components/Timetable/TimetableLayout'
 import { API } from 'config/api'
 import { cols } from 'data/timetable'
+import { coursePageUrl } from 'helpers'
 import { useLocalStorage, useTimetableColors } from 'hooks'
 import { selectDepartments } from 'store/courseSlice'
 import { getProfileAction, selectUserProfile, updateTimetable } from 'store/userSlice'
@@ -406,7 +407,9 @@ const CourseCard = ({ course, status, disabled, slot, onPreview, onGrades }) => 
   const addLabel = { draft: 'Remove', saved: 'In timetable' }[status] ?? 'Add course'
   return (
     <article className={`rec-card${status ? ' rec-card-selected' : ''}`}>
-      <div
+      <Link
+        to={coursePageUrl(course.code, course.title)}
+        aria-label={`Open ${course.code}: ${course.title}`}
         className="rec-card-main" draggable
         onDragStart={(event) => event.dataTransfer.setData('text/plain', course.code)}
       >
@@ -421,7 +424,7 @@ const CourseCard = ({ course, status, disabled, slot, onPreview, onGrades }) => 
           {division.professor && <span><img alt="" src={personIcon} />{division.professor}</span>}
           <span><img alt="" src={slotIcon} />{[...new Set(division.slots.map((item) => item.slot))].join(', ')}</span>
         </span>
-      </div>
+      </Link>
       <div className="rec-card-actions">
         <div className="rec-card-tools">
           <button type="button" className="rec-grades" onClick={() => onGrades(course.code)}>
