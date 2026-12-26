@@ -90,7 +90,7 @@ const CourseGradingContainer = ({ courseCode, showHeading = true, defaultTerm } 
       setResult({
         code,
         terms,
-        selected: preferred || previous,
+        selected: preferred || terms.find((term) => term.divisions.length) || previous,
         error: stats.status === 'rejected' ? 'Could not load grading data.' : null,
       })
     }
