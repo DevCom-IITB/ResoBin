@@ -843,7 +843,9 @@ const Recommender = () => {
           <header className="rec-hero">
             <div className="rec-hero-copy">
               <div><h1>Plan your next sem</h1><p>Let’s build your best semester yet</p></div>
+              {/* Temporarily hidden to verify that a normal refresh picks up the deployed frontend.
               <button className="rec-help" type="button" onClick={() => setHelpOpen(true)}>How it works</button>
+              */}
             </div>
           </header>
           <div className="rec-content">
