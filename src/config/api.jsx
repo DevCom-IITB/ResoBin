@@ -227,14 +227,13 @@ export const API = {
 
   recommender: {
     read: async () => APIInstance.get('/layer3/recommend-course-post/'),
-    list: async ({ rollNo, interests, department }) => APIInstance.post(
-      '/layer3/recommend-course-post/',
-      {
-        roll_no: rollNo,
-        top_n: 50,
-        ...(department ? { department } : { interests, group_by_interest: true }),
-      }
-    ),
+    // With neither a department nor interests, the server lists every running course by grades.
+    list: async ({ rollNo, interests, department, topN = 50 }) => {
+      let scope = {}
+      if (department) scope = { department }
+      else if (interests?.length) scope = { interests, group_by_interest: true }
+      return APIInstance.post('/layer3/recommend-course-post/', { roll_no: rollNo, top_n: topN, ...scope })
+    },
   },
   
   gradingStats: {

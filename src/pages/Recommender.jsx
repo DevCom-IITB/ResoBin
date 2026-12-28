@@ -34,6 +34,8 @@ const NO_INTERESTS = []
 const NO_GROUPS = []
 const NO_SLOTS = []
 const NO_DEPARTMENTS = []
+const ALL_COURSES = '__all__' // department picker value listing every running course
+const ALL_COURSES_LIMIT = 2000 // the server's top_n cap
 const EMPTY_DRAFT = []
 const DEFAULT_GRADE_TERM = '2024/2' // Spring 2025 (academic year 2024-25, semester 2)
 const COLLAPSED_CARDS = 4 // cards per group before "See all"
@@ -476,6 +478,7 @@ const Recommender = () => {
   const selectedDepartments = useMemo(
     () => (departmentMode ? savedDepartments(discovery) : NO_DEPARTMENTS), [departmentMode, discovery])
   const searchInterests = departmentMode ? NO_INTERESTS : interests
+  const browsingAll = selectedDepartments.includes(ALL_COURSES)
   const searchKey = JSON.stringify([rollNo, selectedDepartments, searchInterests])
   const [pendingInterests, setPendingInterests] = useState({ student: null, values: [] })
   const pendingSelection = pendingInterests.student === interestKey ? pendingInterests.values : NO_INTERESTS
@@ -624,9 +627,12 @@ const Recommender = () => {
         let found
         if (selectedDepartments.length) {
           // One section per chosen department, in the order they were picked.
-          const results = await Promise.all(selectedDepartments.map((department) =>
-            API.recommender.list({ rollNo, department })))
-          found = results.map((result) => ({ interest: result.department.name, courses: result.courses }))
+          const results = await Promise.all(selectedDepartments.map((department) => (department === ALL_COURSES
+            ? API.recommender.list({ rollNo, topN: ALL_COURSES_LIMIT })
+            : API.recommender.list({ rollNo, department }))))
+          found = results.map((result) => (result.department
+            ? { interest: result.department.name, courses: result.courses }
+            : { interest: 'All courses', all: true, courses: result.courses }))
         } else {
           const result = await API.recommender.list({ rollNo, interests: searchInterests })
           found = result.groups || []
@@ -892,8 +898,14 @@ const Recommender = () => {
                       aria-label="Choose departments" placeholder="Choose one or more departments" showSearch
                       optionFilterProp="label" value={selectedDepartments}
                       notFoundContent="No departments available"
-                      options={departments.map(({ slug, name }) => ({ value: slug, label: name }))}
-                      onChange={(values) => updateDiscovery({ departments: values, department: undefined })} />
+                      options={[{ value: ALL_COURSES, label: 'All courses' },
+                        ...departments.map(({ slug, name }) => ({ value: slug, label: name }))]}
+                      onChange={(values) => {
+                        // "All courses" already covers every department, so it replaces them and they replace it.
+                        const added = values.find((value) => !selectedDepartments.includes(value))
+                        const departmentsChosen = added === ALL_COURSES ? [ALL_COURSES] : values.filter((value) => value !== ALL_COURSES)
+                        updateDiscovery({ departments: departmentsChosen, department: undefined })
+                      }} />
                   ) : !interests.length && (
                     <>
                       <p>Choose topics from the list or type your own and press Enter.</p>
@@ -917,7 +929,7 @@ const Recommender = () => {
                   placeholder="course tag" allowClear value={tag} onClear={() => setTag(undefined)}
                   onSelect={(value) => setTag(value === tag ? undefined : value)}
                   options={optionList(allCourses.map((course) => course.category))} />
-                {!departmentMode && <Select {...toolbarSelect} {...compactTags} className="rec-select" aria-label="Departments"
+                {(!departmentMode || browsingAll) && <Select {...toolbarSelect} {...compactTags} className="rec-select" aria-label="Departments"
                   mode="multiple" placeholder="department" allowClear value={departmentFilter}
                   onChange={(values) => setDepartmentFilter(values.length ? values : NO_DEPARTMENTS)}
                   options={optionList(allCourses.map((course) => course.department))} />}
@@ -959,14 +971,15 @@ const Recommender = () => {
                 return (
                   <section className="rec-group" key={group.interest}>
                     <div className="rec-group-heading">
-                      <h2>{departmentMode ? `Courses offered by ${group.interest}` : `Aligned with your interests in ‘${group.interest}’:`}</h2>
+                      <h2>{(group.all && 'All running courses, by average grade')
+                        || (departmentMode ? `Courses offered by ${group.interest}` : `Aligned with your interests in ‘${group.interest}’:`)}</h2>
                       {matches.length > COLLAPSED_CARDS && (
                         <button type="button" aria-expanded={open} onClick={() => setExpanded({ ...expanded, [group.interest]: !open })}>
                           {open ? 'Show less' : `See all (${matches.length})`} <img src={nextIcon} alt="" />
                         </button>
                       )}
                     </div>
-                    {matches.length === 0 && <p>{group.courses.length ? 'No courses match these filters.' : 'No timetable-compatible courses with grading history since 2021.'}</p>}
+                    {matches.length === 0 && <p>{group.courses.length ? 'No courses match these filters.' : 'No running courses fit your timetable.'}</p>}
                     <div className="rec-cards">
                       {shown.map((course) => (
                         <CourseCard key={course.code} course={course} onPreview={togglePreview} onGrades={setGradeCode}
