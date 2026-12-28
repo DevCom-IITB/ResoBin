@@ -422,7 +422,8 @@ const CourseCard = ({ course, status, disabled, slots, onPreview, onGrades }) =>
     <article className={`rec-card${status ? ' rec-card-selected' : ''}`}>
       <Link
         to={coursePageUrl(course.code, course.title)}
-        aria-label={`Open ${course.code}: ${course.title}`}
+        target="_blank" rel="noopener noreferrer"
+        aria-label={`Open ${course.code}: ${course.title} in a new tab`}
         className="rec-card-main" draggable
         onDragStart={(event) => event.dataTransfer.setData('text/plain', course.code)}
       >
