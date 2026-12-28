@@ -32,6 +32,7 @@ import './Recommender.css'
 const days = [...cols, { id: 'col-6', title: 'Saturday' }, { id: 'col-7', title: 'Sunday' }]
 const NO_INTERESTS = []
 const NO_GROUPS = []
+const NO_SLOTS = []
 const EMPTY_DRAFT = []
 const DEFAULT_GRADE_TERM = '2024/2' // Spring 2025 (academic year 2024-25, semester 2)
 const COLLAPSED_CARDS = 4 // cards per group before "See all"
@@ -124,8 +125,8 @@ function slotGroup(name) {
   return /^\d+[A-Z]?$/.test(name) ? name.replace(/[A-Z]$/, '') : name
 }
 
-function inSlot(division, group) {
-  return division.slots.some((slot) => slotGroup(slot.slot) === group)
+function inSlot(division, groups) {
+  return division.slots.some((slot) => groups.includes(slotGroup(slot.slot)))
 }
 
 function slotOptions(courses) {
@@ -401,9 +402,9 @@ const CourseRule = ({ code, rule, label, title }) => {
   )
 }
 
-const CourseCard = ({ course, status, disabled, slot, onPreview, onGrades }) => {
+const CourseCard = ({ course, status, disabled, slots, onPreview, onGrades }) => {
   const divisions = [...course.compatibleDivisions].sort((a, b) => weeklyMinutes(a) - weeklyMinutes(b))
-  const division = (slot && divisions.find((item) => inSlot(item, slot))) || divisions[0]
+  const division = (slots.length && divisions.find((item) => inSlot(item, slots))) || divisions[0]
   const addLabel = { draft: 'Remove', saved: 'In timetable' }[status] ?? 'Add course'
   return (
     <article className={`rec-card${status ? ' rec-card-selected' : ''}`}>
@@ -492,7 +493,7 @@ const Recommender = () => {
   const [expanded, setExpanded] = useState({})
   const [department, setDepartment] = useState()
   const [tag, setTag] = useState()
-  const [slotFilter, setSlotFilter] = useState()
+  const [slotFilter, setSlotFilter] = useState(NO_SLOTS)
   const [sort, setSort] = useState('best')
   const [maxCredits, setMaxCredits] = useState('')
   const [halfOnly, setHalfOnly] = useState(false)
@@ -654,9 +655,9 @@ const Recommender = () => {
       return false
     }
     const busy = entries.flatMap((entry) => entry.slots)
-    // With a slot filter on, prefer divisions in that slot; otherwise the least time in class.
+    // With a slot filter on, prefer divisions in the chosen slots; otherwise the least time in class.
     const division = [...course.compatibleDivisions]
-      .sort((a, b) => (slotFilter ? inSlot(b, slotFilter) - inSlot(a, slotFilter) : 0) || weeklyMinutes(a) - weeklyMinutes(b))
+      .sort((a, b) => (slotFilter.length ? inSlot(b, slotFilter) - inSlot(a, slotFilter) : 0) || weeklyMinutes(a) - weeklyMinutes(b))
       .find((candidate) => !conflicts(candidate.slots, busy))
     if (!division) {
       const clash = clashDescription(course.code, course.compatibleDivisions.flatMap((candidate) => candidate.slots), entries)
@@ -815,7 +816,7 @@ const Recommender = () => {
     const matches = group.courses.filter((course) =>
       (!department || department === course.department) &&
       (!tag || tag === course.category) &&
-      (!slotFilter || course.compatibleDivisions.some((division) => inSlot(division, slotFilter))) &&
+      (!slotFilter.length || course.compatibleDivisions.some((division) => inSlot(division, slotFilter))) &&
       (!maxCredits || (course.credits != null && course.credits <= Number(maxCredits))) &&
       (!halfOnly || course.isHalfSemester)
     )
@@ -883,7 +884,7 @@ const Recommender = () => {
               )}
               <div className="rec-toolbar">
                 <button type="button" className="rec-control" onClick={() => setFilterOpen(true)}>
-                  <img src={filterIcon} alt="" /> Filter{(maxCredits || halfOnly || slotFilter) && ' •'}
+                  <img src={filterIcon} alt="" /> Filter{(maxCredits || halfOnly || slotFilter.length > 0) && ' •'}
                 </button>
                 <Select {...toolbarSelect} className="rec-select" aria-label="Course tag"
                   placeholder="course tag" allowClear value={tag} onClear={() => setTag(undefined)}
@@ -926,7 +927,7 @@ const Recommender = () => {
                     <div className="rec-cards">
                       {shown.map((course) => (
                         <CourseCard key={course.code} course={course} onPreview={togglePreview} onGrades={setGradeCode}
-                          disabled={saving || !timetableReady} slot={slotFilter}
+                          disabled={saving || !timetableReady} slots={slotFilter}
                           status={courseStatus(course.code)} />
                       ))}
                     </div>
@@ -1058,11 +1059,11 @@ const Recommender = () => {
               Half-semester courses only
             </label>
             <div className="rec-slot-field">
-              <span id="rec-filter-slot-label">Slot</span>
-              <Select {...toolbarSelect} id="rec-filter-slot" className="rec-select"
-                aria-labelledby="rec-filter-slot-label"
-                allowClear={Boolean(slotFilter)} value={slotFilter ?? ''} onChange={(value) => setSlotFilter(value || undefined)}
-                options={[{ value: '', label: 'Any slot' }, ...slotOptions(allCourses)]} />
+              <span id="rec-filter-slot-label">Slots</span>
+              <Select {...toolbarSelect} id="rec-filter-slot" className="rec-select" mode="multiple"
+                aria-labelledby="rec-filter-slot-label" placeholder="Any slot" allowClear
+                value={slotFilter} onChange={(values) => setSlotFilter(values.length ? values : NO_SLOTS)}
+                options={slotOptions(allCourses)} />
             </div>
           </div>
         </Modal>
