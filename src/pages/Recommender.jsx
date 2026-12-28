@@ -33,6 +33,7 @@ const days = [...cols, { id: 'col-6', title: 'Saturday' }, { id: 'col-7', title:
 const NO_INTERESTS = []
 const NO_GROUPS = []
 const NO_SLOTS = []
+const NO_DEPARTMENTS = []
 const EMPTY_DRAFT = []
 const DEFAULT_GRADE_TERM = '2024/2' // Spring 2025 (academic year 2024-25, semester 2)
 const COLLAPSED_CARDS = 4 // cards per group before "See all"
@@ -47,14 +48,15 @@ const toolbarSelect = {
   suffixIcon: <img alt="" src={chevronIcon} />,
   showArrow: true,
 }
-const topicSelect = {
-  ...toolbarSelect,
-  mode: 'tags',
+const compactTags = {
   maxTagCount: 1,
-  maxTagPlaceholder: (topics) => (
-    <span title={topics.map(({ label }) => label).join(', ')}>+{topics.length}</span>
+  maxTagPlaceholder: (values) => (
+    <span title={values.map(({ label }) => label).join(', ')}>+{values.length}</span>
   ),
 }
+const topicSelect = { ...toolbarSelect, ...compactTags, mode: 'tags' }
+// Older saves kept a single department slug.
+const savedDepartments = (discovery) => discovery?.departments ?? (discovery?.department ? [discovery.department] : NO_DEPARTMENTS)
 const creditColors = {
   Core: '#998aff',
   Elective: '#c595ff',
@@ -460,9 +462,10 @@ const Recommender = () => {
   const interests = interestsByStudent?.[interestKey] ?? NO_INTERESTS
   const discovery = discoveryByStudent?.[interestKey]
   const departmentMode = discovery?.mode === 'department'
-  const selectedDepartment = departmentMode ? discovery.department : undefined
+  const selectedDepartments = useMemo(
+    () => (departmentMode ? savedDepartments(discovery) : NO_DEPARTMENTS), [departmentMode, discovery])
   const searchInterests = departmentMode ? NO_INTERESTS : interests
-  const searchKey = JSON.stringify([rollNo, selectedDepartment, searchInterests])
+  const searchKey = JSON.stringify([rollNo, selectedDepartments, searchInterests])
   const [pendingInterests, setPendingInterests] = useState({ student: null, values: [] })
   const pendingSelection = pendingInterests.student === interestKey ? pendingInterests.values : NO_INTERESTS
   const [recommendations, setRecommendations] = useState(null)
@@ -491,7 +494,7 @@ const Recommender = () => {
   const [removing, setRemoving] = useState(false)
   const [revision, setRevision] = useState(0)
   const [expanded, setExpanded] = useState({})
-  const [department, setDepartment] = useState()
+  const [departmentFilter, setDepartmentFilter] = useState(NO_DEPARTMENTS)
   const [tag, setTag] = useState()
   const [slotFilter, setSlotFilter] = useState(NO_SLOTS)
   const [sort, setSort] = useState('best')
@@ -531,7 +534,7 @@ const Recommender = () => {
   }
 
   const updateDiscovery = (selection) => {
-    setDepartment(undefined)
+    setDepartmentFilter(NO_DEPARTMENTS)
     setExpanded({})
     setError('')
     setDiscoveryByStudent((previous) => ({
@@ -596,7 +599,7 @@ const Recommender = () => {
   }, [meta, revision, rollNo, setDraft])
 
   useEffect(() => {
-    if (!meta || !rollNo || (!selectedDepartment && !searchInterests.length)) {
+    if (!meta || !rollNo || (!selectedDepartments.length && !searchInterests.length)) {
       setRecommendations(null)
       if (meta) setLoading(false)
       return undefined
@@ -606,15 +609,17 @@ const Recommender = () => {
     setError('')
     const load = async () => {
       try {
-        const result = await API.recommender.list({ rollNo, interests: searchInterests, department: selectedDepartment })
-        if (active) {
-          setRecommendations({
-            searchKey,
-            groups: selectedDepartment
-              ? [{ interest: result.department.name, courses: result.courses }]
-              : result.groups || [],
-          })
+        let found
+        if (selectedDepartments.length) {
+          // One section per chosen department, in the order they were picked.
+          const results = await Promise.all(selectedDepartments.map((department) =>
+            API.recommender.list({ rollNo, department })))
+          found = results.map((result) => ({ interest: result.department.name, courses: result.courses }))
+        } else {
+          const result = await API.recommender.list({ rollNo, interests: searchInterests })
+          found = result.groups || []
         }
+        if (active) setRecommendations({ searchKey, groups: found })
       } catch {
         if (active) {
           setRecommendations(null)
@@ -626,7 +631,7 @@ const Recommender = () => {
     }
     load()
     return () => { active = false }
-  }, [meta, rollNo, searchInterests, selectedDepartment, searchKey, revision])
+  }, [meta, rollNo, searchInterests, selectedDepartments, searchKey, revision])
 
   const slotMap = useMemo(() => new Map(slots.map((slot) => [slot.slot, slot])), [slots])
   const savedEntries = useMemo(() => saved.map((entry) => ({
@@ -814,7 +819,7 @@ const Recommender = () => {
 
   function visibleCourses(group) {
     const matches = group.courses.filter((course) =>
-      (!department || department === course.department) &&
+      (!departmentFilter.length || departmentFilter.includes(course.department)) &&
       (!tag || tag === course.category) &&
       (!slotFilter.length || course.compatibleDivisions.some((division) => inSlot(division, slotFilter))) &&
       (!maxCredits || (course.credits != null && course.credits <= Number(maxCredits))) &&
@@ -862,11 +867,12 @@ const Recommender = () => {
                   </div>
                   {departmentMode ? (
                     <Select {...toolbarSelect} className="rec-select rec-interest-picker rec-department-picker"
-                      aria-label="Choose a department" placeholder="Choose a department" showSearch
-                      optionFilterProp="label" value={selectedDepartment}
+                      mode="multiple" maxTagCount="responsive" allowClear
+                      aria-label="Choose departments" placeholder="Choose one or more departments" showSearch
+                      optionFilterProp="label" value={selectedDepartments}
                       notFoundContent="No departments available"
                       options={departments.map(({ slug, name }) => ({ value: slug, label: name }))}
-                      onChange={(value) => updateDiscovery({ department: value })} />
+                      onChange={(values) => updateDiscovery({ departments: values, department: undefined })} />
                   ) : !interests.length && (
                     <>
                       <p>Choose topics from the list or type your own and press Enter.</p>
@@ -890,9 +896,9 @@ const Recommender = () => {
                   placeholder="course tag" allowClear value={tag} onClear={() => setTag(undefined)}
                   onSelect={(value) => setTag(value === tag ? undefined : value)}
                   options={optionList(allCourses.map((course) => course.category))} />
-                {!departmentMode && <Select {...toolbarSelect} className="rec-select" aria-label="Department"
-                  placeholder="department" allowClear value={department} onClear={() => setDepartment(undefined)}
-                  onSelect={(value) => setDepartment(value === department ? undefined : value)}
+                {!departmentMode && <Select {...toolbarSelect} {...compactTags} className="rec-select" aria-label="Departments"
+                  mode="multiple" placeholder="department" allowClear value={departmentFilter}
+                  onChange={(values) => setDepartmentFilter(values.length ? values : NO_DEPARTMENTS)}
                   options={optionList(allCourses.map((course) => course.department))} />}
                 {!departmentMode && interests.length > 0 && <Select {...topicSelect} className="rec-select rec-topic-select rec-interests"
                   allowClear aria-label="Interests" placeholder="Interests"
