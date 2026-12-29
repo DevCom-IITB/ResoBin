@@ -43,16 +43,20 @@
 
 * Serve the `/build` directory using your webserver (Nginx or Apache)
 
-### Production (deployment with Docker)
+### Run with Docker
 
-* Build & tag the image file
+For the frontend and API together, clone `ResoBin` and `resobin-api` into the
+same parent directory. Run `docker compose up` from `resobin-api`, then open
+[ResoBin](http://localhost:3000).
 
-  ```powershell
-  docker build --rm -f Dockerfile -t resobin:latest
-  ```
+To run only the frontend with an API already listening at `http://localhost:8000`,
+build and start the static Nginx image from this directory:
 
-* Run the  image file
+```powershell
+docker build -t resobin:local .
+docker run --rm -p 127.0.0.1:3000:80 resobin:local
+```
 
-  ```powershell
-  docker run --rm -d -p 80:80 resobin:latest
-  ```
+Pass `REACT_APP_API_HOST`, `REACT_APP_SSO_CLIENT_ID`, or
+`REACT_APP_SSO_REDIRECT_URI` as Docker `--build-arg` values when needed. React
+embeds these public settings at build time.
